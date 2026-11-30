@@ -267,6 +267,18 @@
 !7aExit.quitIcon:                 ~/.fvwm/icons/scalable/exit.svg
 
 ! -----------------------------------------------------------------------
+! 7amessage / 7anotify (per-apka, w odroznieniu od globalnych wpisow wyzej)
+! -----------------------------------------------------------------------
+!
+! Ikona obok tresci: infoIcon domyslnie, warningIcon przy -warning (7amessage
+! takze przy -confirm). Plik .svg (podzbior jak w 7acenter), "~/" dozwolone;
+! pusty albo blad wczytania = wbudowana ikona Material Design
+!7aMessage.infoIcon:              ~/.fvwm/icons/scalable/info.svg
+!7aMessage.warningIcon:           ~/.fvwm/icons/scalable/warning.svg
+!7aNotify.infoIcon:               ~/.fvwm/icons/scalable/info.svg
+!7aNotify.warningIcon:            ~/.fvwm/icons/scalable/warning.svg
+
+! -----------------------------------------------------------------------
 ! 7arss (per-apka, w odroznieniu od globalnych wpisow wyzej)
 ! -----------------------------------------------------------------------
 !

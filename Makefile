@@ -51,7 +51,7 @@ demo: utils/demo.c utils/icons/widgets_48.xbm libui.a ui.h
 7afilm: utils/7afilm.c utils/icons/camera_roll_48.xbm libui.a ui.h
 	$(CC) $(CFLAGS) $(SQLITE_CFLAGS) utils/7afilm.c -o 7afilm -L. -lui $(LIBS) $(SQLITE_LIBS) -lm
 
-7amessage: utils/7amessage.c utils/icons/chat_48.xbm libui.a ui.h
+7amessage: utils/7amessage.c utils/icons/chat_48.xbm utils/icons/info_48.xbm utils/icons/warning_48.xbm libui.a ui.h vicon.h
 	$(CC) $(CFLAGS) utils/7amessage.c -o 7amessage -L. -lui $(LIBS)
 
 7arss: utils/7arss.c utils/icons/rss_feed_48.xbm libui.a ui.h
@@ -72,7 +72,7 @@ demo: utils/demo.c utils/icons/widgets_48.xbm libui.a ui.h
 7abiff: utils/7abiff.c utils/icons/mail_48.xbm utils/icons/mark_email_unread_48.xbm libui.a ui.h vicon.h
 	$(CC) $(CFLAGS) utils/7abiff.c -o 7abiff -L. -lui $(LIBS)
 
-7anotify: utils/7anotify.c utils/icons/notifications_48.xbm utils/icons/info_48.xbm libui.a ui.h
+7anotify: utils/7anotify.c utils/icons/notifications_48.xbm utils/icons/info_48.xbm utils/icons/warning_48.xbm libui.a ui.h vicon.h
 	$(CC) $(CFLAGS) $(SQLITE_CFLAGS) utils/7anotify.c -o 7anotify -L. -lui $(LIBS) $(SQLITE_LIBS)
 
 7askm: utils/7askm.c utils/icons/train_48.xbm libui.a ui.h

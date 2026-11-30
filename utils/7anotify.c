@@ -10,7 +10,9 @@
  * - Brak przyciskow, brak suwaka (powiadomienia maja byc krotkie).
  * - override_redirect = True: brak dekoracji WM, nie trafia do taskbara.
  * - Pozycjonowanie w rogu ekranu (-p tr/tl/br/bl, domyslnie tr).
- * - Uklad: ikona Info (Material Design) z lewej, odstep, box z trescia
+ * - Uklad: ikona Info (Material Design) z lewej (-warning: ikona
+ *   Warning; zasoby 7aNotify.infoIcon/warningIcon = .svg przez vicon.c,
+ *   pusty/bledny = wbudowana .xbm), odstep, box z trescia
  *   rozciagniety na reszte okna (bez UiBox - box ma wypelniac stala
  *   wysokosc okna, a UiBox bierze wysokosc z zawartosci).
  * - Auto-zamkniecie po timeout przez select() na fd polaczenia X (ten sam
@@ -22,8 +24,8 @@
  *   to tylko komunikat na stderr - powiadomienie i tak sie pokazuje.
  *
  * Uzycie:
- *   7anotify [-t SEKUNDY] [-p POZYCJA] [-db] [tresc powiadomienia...]
- *   echo "tresc" | 7anotify [-t SEKUNDY] [-p POZYCJA] [-db]
+ *   7anotify [-t SEKUNDY] [-p POZYCJA] [-warning] [-db] [tresc powiadomienia...]
+ *   echo "tresc" | 7anotify [-t SEKUNDY] [-p POZYCJA] [-warning] [-db]
  *
  * POZYCJA: tl (lewy-gorny), tr (prawy-gorny), bl (lewy-dolny), br
  * (prawy-dolny). Domyslnie tr.
@@ -43,8 +45,10 @@
 #include <X11/Xlib.h>
 #include <X11/Xutil.h>
 #include "../ui.h"
+#include "../vicon.h"
 #include "icons/notifications_48.xbm"
 #include "icons/info_48.xbm"
+#include "icons/warning_48.xbm"
 
 #define WIN_W          300
 #define WIN_H          80
@@ -62,6 +66,12 @@ typedef struct { const char *ptr; int len; } LineSpan;
 static char      g_message[MAX_MSG];
 static LineSpan  g_lines[MAX_LINES];
 static int       g_line_count = 0;
+static int       g_warning = 0;  /* -warning: ikona Warning zamiast Info */
+
+/* ikona .svg z zasobu infoIcon/warningIcon; wlasciciel: main (vicon_free
+ * przed ui_destroy) */
+static Vicon     g_vicon;
+static int       g_has_vicon;
 
 /* ------------------------------------------------------------------ */
 /* Zawijanie tekstu (uproszczone - bez suwaka, jak w 7amessage.c)     */
@@ -131,6 +141,31 @@ WrapMessage(UiCtx *ctx, int wrap_w)
     }
 }
 
+/* wczytuje .svg z zasobu infoIcon albo warningIcon (wg g_warning) do
+ * g_vicon; polprzezroczyste wypelnienia mieszane z tlem okna */
+static void
+load_icon(Display *dpy, UiCtx *ctx)
+{
+    const char *home = getenv("HOME");
+    char raw[1024], path[1024];
+
+    if (g_warning)
+        ui_resource_string(dpy, "7aNotify.warningIcon", "7aNotify.WarningIcon",
+                           raw, sizeof(raw), "");
+    else
+        ui_resource_string(dpy, "7aNotify.infoIcon", "7aNotify.InfoIcon",
+                           raw, sizeof(raw), "");
+    if (!raw[0])
+        return;
+    if (raw[0] == '~' && (raw[1] == '/' || raw[1] == '\0') && home)
+        snprintf(path, sizeof(path), "%s%s", home, raw + 1);
+    else
+        snprintf(path, sizeof(path), "%s", raw);
+    g_has_vicon = vicon_load(dpy, path, ui_theme_bg(ctx), &g_vicon);
+    if (!g_has_vicon)
+        fprintf(stderr, "7anotify: nie mozna wczytac ikony %s\n", path);
+}
+
 /* ------------------------------------------------------------------ */
 /* Rysowanie                                                           */
 /* ------------------------------------------------------------------ */
@@ -147,10 +182,16 @@ draw(UiCtx *ctx, int win_w, int win_h, long ms_left, long total_ms)
 
     if (lh < 1) lh = 14;
 
-    /* lewo: ikona Info na tle okna, wysrodkowana w pionie */
-    ui_draw_bitmap(ctx, margin, (win_h - BAR_H - info_48_height) / 2,
-                   info_48_width, info_48_height, info_48_bits,
-                   ui_theme_icon_fg(ctx));
+    /* lewo: ikona Info/Warning na tle okna, wysrodkowana w pionie */
+    if (g_has_vicon)
+        vicon_draw(ctx, &g_vicon,
+                   (UiRect){ margin, (win_h - BAR_H - info_48_height) / 2,
+                             info_48_width, info_48_height });
+    else
+        ui_draw_bitmap(ctx, margin, (win_h - BAR_H - info_48_height) / 2,
+                       info_48_width, info_48_height,
+                       g_warning ? warning_48_bits : info_48_bits,
+                       ui_theme_icon_fg(ctx));
 
     /* prawo: box rozciagniety na reszte okna (szerokosc i wysokosc) */
     box_r.x = margin + info_48_width + ICON_GAP;
@@ -273,6 +314,8 @@ main(int argc, char **argv)
             snprintf(app_name, sizeof(app_name), "%s", argv[++i]);
         } else if (strcmp(argv[i], "-title") == 0 && i + 1 < argc) {
             snprintf(app_title, sizeof(app_title), "%s", argv[++i]);
+        } else if (strcmp(argv[i], "-warning") == 0) {
+            g_warning = 1;
         } else if (strcmp(argv[i], "-db") == 0) {
             save_db = 1;
         } else {
@@ -298,39 +341,12 @@ main(int argc, char **argv)
     }
 
     if (g_message[0] == '\0') {
-        fprintf(stderr, "Uzycie: %s [-t SEKUNDY] [-p tl|tr|bl|br] [-db] [tresc...]\n", argv[0]);
+        fprintf(stderr, "Uzycie: %s [-t SEKUNDY] [-p tl|tr|bl|br] [-warning] [-db] [tresc...]\n", argv[0]);
         return 1;
     }
 
     if (save_db)
         SaveToDatabase(g_message);
-
-#ifdef __OpenBSD__
-    {
-        const char *home = getenv("HOME");
-        char home_fontcfg[1024];
-        char xauth_buf[1024];
-        const char *xauth_path;
-
-        snprintf(home_fontcfg, sizeof(home_fontcfg), "%s/.fontconfig", home ? home : ".");
-        if (unveil("/usr", "r") == -1) { perror("unveil"); return 1; }
-        if (unveil("/etc", "r") == -1) { perror("unveil"); return 1; }
-        if (unveil("/var", "r") == -1) { perror("unveil"); return 1; }
-        if (unveil("/tmp/.X11-unix", "rw") == -1) { perror("unveil"); return 1; }
-        if (unveil(home_fontcfg, "r") == -1) { perror("unveil"); return 1; }
-        xauth_path = getenv("XAUTHORITY");
-        if (!xauth_path) {
-            snprintf(xauth_buf, sizeof(xauth_buf), "%s/.Xauthority", home ? home : ".");
-            xauth_path = xauth_buf;
-        }
-        if (unveil(xauth_path, "r") == -1) { perror("unveil"); return 1; }
-        if (unveil(NULL, NULL) == -1) { perror("unveil"); return 1; }
-        if (pledge("stdio rpath unix prot_exec", NULL) == -1) {
-            perror("pledge");
-            return 1;
-        }
-    }
-#endif
 
     dpy = XOpenDisplay(NULL);
     if (!dpy) {
@@ -374,6 +390,36 @@ main(int argc, char **argv)
         return 1;
     }
     ui_set_window_icon(ctx, notifications_48_width, notifications_48_height, notifications_48_bits);
+    load_icon(dpy, ctx);
+
+#ifdef __OpenBSD__
+    /* po ui_init i load_icon - plik .svg ikony moze lezec poza ponizszymi
+     * sciezkami (np. ~/.fvwm) */
+    {
+        const char *home = getenv("HOME");
+        char home_fontcfg[1024];
+        char xauth_buf[1024];
+        const char *xauth_path;
+
+        snprintf(home_fontcfg, sizeof(home_fontcfg), "%s/.fontconfig", home ? home : ".");
+        if (unveil("/usr", "r") == -1) { perror("unveil"); return 1; }
+        if (unveil("/etc", "r") == -1) { perror("unveil"); return 1; }
+        if (unveil("/var", "r") == -1) { perror("unveil"); return 1; }
+        if (unveil("/tmp/.X11-unix", "rw") == -1) { perror("unveil"); return 1; }
+        if (unveil(home_fontcfg, "r") == -1) { perror("unveil"); return 1; }
+        xauth_path = getenv("XAUTHORITY");
+        if (!xauth_path) {
+            snprintf(xauth_buf, sizeof(xauth_buf), "%s/.Xauthority", home ? home : ".");
+            xauth_path = xauth_buf;
+        }
+        if (unveil(xauth_path, "r") == -1) { perror("unveil"); return 1; }
+        if (unveil(NULL, NULL) == -1) { perror("unveil"); return 1; }
+        if (pledge("stdio rpath unix prot_exec", NULL) == -1) {
+            perror("pledge");
+            return 1;
+        }
+    }
+#endif
 
     total_ms   = (long)secs * 1000L;
     deadline_ms = now_ms() + total_ms;
@@ -449,6 +495,7 @@ main(int argc, char **argv)
         }
     }
 
+    vicon_free(dpy, &g_vicon);
     ui_destroy(ctx);
     XFreeGC(dpy, gc);
     XCloseDisplay(dpy);
