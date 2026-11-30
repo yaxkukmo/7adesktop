@@ -111,7 +111,7 @@ demo: utils/demo.c utils/icons/widgets_48.xbm libui.a ui.h
 7amount: utils/7amount.c utils/icons/hard_drive_48.xbm libui.a ui.h vicon.h
 	$(CC) $(CFLAGS) utils/7amount.c -o 7amount -L. -lui $(LIBS) $(XPM_LIBS)
 
-7avol: utils/7avol.c utils/icons/volume_up_48.xbm libui.a ui.h
+7avol: utils/7avol.c utils/icons/volume_up_48.xbm libui.a ui.h vicon.h
 	$(CC) $(CFLAGS) utils/7avol.c -o 7avol -L. -lui $(LIBS)
 
 7arun: utils/7arun.c utils/icons/terminal_48.xbm libui.a ui.h
