@@ -340,6 +340,18 @@
 !7aMount.boxIcon:                 ~/.fvwm/icons/scalable/disc_manager.svg
 
 ! -----------------------------------------------------------------------
+! 7asnapshot (per-apka) - zrzuty ekranu przez xwd + convert (ImageMagick)
+! -----------------------------------------------------------------------
+!
+! prefix: poczatek domyslnej nazwy pliku, do ktorego apka dokleja pierwszy
+! wolny numer i rozszerzenie formatu (~/screenshot1.png, ~/screenshot2.png, ...);
+! "~/" dozwolone
+!7aSnapshot.prefix:               ~/screenshot
+! boxIcon: plik .svg (wektor, podzbior jak w 7acenter) w boxie zamiast
+! natywnej ikony apki; pusty = ikona natywna
+!7aSnapshot.boxIcon:              ~/.fvwm/icons/scalable/screenshot.svg
+
+! -----------------------------------------------------------------------
 ! 7aclock (per-apka, w odroznieniu od globalnych wpisow wyzej)
 ! -----------------------------------------------------------------------
 !
