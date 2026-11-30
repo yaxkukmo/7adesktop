@@ -1,16 +1,16 @@
 /*
- * 7avol.c - mikser dzwieku (glosnosc, balans, mikrofon, programy),
- * odpowiednik xmixer.
+ * 7avol.c - mikser dzwieku (glosnosc, balans, mikrofon), odpowiednik
+ * xmixer.
  *
- * Nowa apka (nie port Xt/Xaw). Wiersze bez boxa, w kazdym etykieta
- * (ikonka w malym boxie albo nazwa programu) i poziomy suwak
- * (klik/przeciaganie ustawia wartosc):
+ * Nowa apka (nie port Xt/Xaw). Wiersze bez boxa, w kazdym ikonka w
+ * kwadratowym boxie ROW_H i poziomy suwak (klik/przeciaganie ustawia
+ * wartosc):
  *   - glosnik: glosnosc glowna (klik w ikonke = mute/unmute),
  *   - waga: balans L/P (srodek = rowno; klik w ikonke = wysrodkowanie),
- *   - mikrofon: czulosc wejscia (klik w ikonke = mute/unmute wejscia),
- *   - nazwa programu: glosnosc programu (sndiod, "app/NAZWA.level") -
- *     tyle wierszy, ile programow sndiod aktualnie zna (max MAX_APPS),
- *     okno zmienia wysokosc, gdy ta liczba sie zmienia.
+ *   - mikrofon: czulosc wejscia (klik w ikonke = mute/unmute wejscia).
+ * Wiersze balansu/mikrofonu tylko, gdy mikser je ma - okno zmienia
+ * wysokosc, gdy liczba wierszy sie zmienia. Bez suwakow programow
+ * (sndiod "app/NAZWA.level") - celowo usuniete.
  * Kolko myszy nad wierszem zmienia jego suwak o STEP_PCT (poza
  * wierszami - glosnosc glowna), klawisze Up/Down/Left/Right/+/- glosnosc
  * glowna, "m" przelacza mute, Escape/q zamyka. Suwaki (tor + galka -
@@ -34,7 +34,7 @@
  *   OpenBSD: sndioctl(1) - jedno wywolanie bez argumentow czyta wszystko:
  *            "output.level"/"output.mute" (kanaly o roznych wartosciach
  *            jako "output[0].level", "output[1].level" - stad balans),
- *            "input.level"/"input.mute", "app/NAZWA.level"
+ *            "input.level"/"input.mute"
  *   Linux:   amixer(1)   - tylko kontrolka "Master" ("[54%]" i
  *            "[on]/[off]"), bez balansu/mikrofonu/programow; z
  *            PulseAudio/PipeWire domyslne urzadzenie ALSA to i tak ich
@@ -48,7 +48,7 @@
  * cichszy prawy). Przy balansie 0 ustawiany jest wspolny "output.level"
  * (dziala tez dla wyjscia mono), inaczej oba kanaly osobno.
  *
- * Zmiany z zewnatrz (klawisze multimedialne, inny mikser, nowe programy)
+ * Zmiany z zewnatrz (klawisze multimedialne, inny mikser)
  * - polling co POLL_MS (jeden fork miksera na 2 s, pomijalny koszt),
  * wzorem timera przez select() na fd polaczenia X z 7aweather.c. W
  * trakcie przeciagania suwaka polling wstrzymany, a ustawianie wartosci
@@ -85,16 +85,13 @@
 #define STEP_PCT        5
 #define POLL_MS         2000
 #define DRAG_APPLY_MS   80
-#define ICON_PAD        3      /* ikona 24 px (Material Symbols) + ramka boxa */
-#define ROW_H           (24 + 2 * ICON_PAD)
+#define ICON_PAD        3      /* odstep ikony .svg od ramki boxa */
+#define ROW_H           40     /* bok boxa ikony = wysokosc wiersza */
 #define TRACK_H         20     /* = wysokosc paskow ui_meter w 7asensors.c */
 #define KNOB_R          7
 #define V_MARGIN        6
 #define ROW_GAP         6
 #define WIN_W           220
-#define LABEL_MAX_W     72     /* kolumna etykiet: nazwy programow przycinane */
-#define MAX_APPS        12
-#define APP_NAME_LEN    32
 
 #ifdef __OpenBSD__
 # define DEFAULT_CONTROL "output"
@@ -102,9 +99,8 @@
 # define DEFAULT_CONTROL "Master"
 #endif
 
-/* Identyfikatory suwakow = kolejnosc wierszy; programy od S_APP0. */
-enum { S_OUT, S_BAL, S_IN, S_APP0 };
-#define MAX_SLIDERS     (S_APP0 + MAX_APPS)
+/* Identyfikatory suwakow = kolejnosc wierszy. */
+enum { S_OUT, S_BAL, S_IN, MAX_SLIDERS };
 
 /* ------------------------------------------------------------------ */
 /* Stan                                                                */
@@ -117,9 +113,6 @@ typedef struct {
     int  out, out_mute;       /* glosnosc glowna 0..100 */
     int  has_bal, bal;        /* balans -100..100 */
     int  has_in, in, in_mute; /* wejscie 0..100 */
-    int  napps;
-    char app[MAX_APPS][APP_NAME_LEN];
-    int  app_lvl[MAX_APPS];   /* 0..100 */
 } Mixer;
 
 static char  g_control[64];
@@ -251,8 +244,7 @@ SliderVal(int id)
     switch (id) {
     case S_OUT: return &g_mx.out;
     case S_BAL: return &g_mx.bal;
-    case S_IN:  return &g_mx.in;
-    default:    return &g_mx.app_lvl[id - S_APP0];
+    default:    return &g_mx.in;
     }
 }
 
@@ -268,8 +260,7 @@ SliderShown(int id)
     switch (id) {
     case S_OUT: return 1;
     case S_BAL: return g_mx.has_bal;
-    case S_IN:  return g_mx.has_in;
-    default:    return id - S_APP0 < g_mx.napps;
+    default:    return g_mx.has_in;
     }
 }
 
@@ -278,7 +269,7 @@ NumRows(void)
 {
     int id, n = 0;
 
-    for (id = 0; id < S_APP0 + g_mx.napps; id++)
+    for (id = 0; id < MAX_SLIDERS; id++)
         n += SliderShown(id);
     return n;
 }
@@ -309,23 +300,6 @@ CtlMatch(const char *key, const char *grp, const char *fn, int *ch)
         key = end + 1;
     }
     return *key == '.' && strcmp(key + 1, fn) == 0;
-}
-
-/* "app/NAZWA.level" (sterowanie mono, bez indeksu kanalu) */
-static void
-AddApp(Mixer *m, const char *key, double v)
-{
-    const char *name = key + 4, *dot = strrchr(name, '.');
-    size_t n;
-
-    if (strncmp(key, "app/", 4) != 0 || !dot || strcmp(dot, ".level") != 0)
-        return;
-    n = (size_t)(dot - name);
-    if (n == 0 || n >= APP_NAME_LEN || memchr(name, '[', n) || m->napps >= MAX_APPS)
-        return;
-    memcpy(m->app[m->napps], name, n);
-    m->app[m->napps][n] = '\0';
-    m->app_lvl[m->napps++] = pct(v);
 }
 
 /* Glosnosc glowna = glosniejszy kanal, balans = ubytek cichszego.
@@ -380,8 +354,6 @@ ReadMixer(Mixer *m)
             m->has_in = 1;
         } else if (CtlMatch(p, "input", "mute", &ch)) {
             m->in_mute |= v != 0;
-        } else {
-            AddApp(m, p, v);
         }
     }
     if (l < 0 && r < 0)
@@ -412,12 +384,8 @@ SetSlider(int id)
             argv[3] = a1;
         }
         break;
-    case S_IN:
-        snprintf(a0, sizeof(a0), "input.level=%.3f", g_mx.in / 100.0);
-        break;
     default:
-        snprintf(a0, sizeof(a0), "app/%s.level=%.3f",
-                 g_mx.app[id - S_APP0], g_mx.app_lvl[id - S_APP0] / 100.0);
+        snprintf(a0, sizeof(a0), "input.level=%.3f", g_mx.in / 100.0);
         break;
     }
     return RunCapture(argv, NULL, 0);
@@ -503,7 +471,7 @@ Refresh(void)
     m.ok = 1;
     changed = memcmp(&m, &g_mx, sizeof(m)) != 0;
     g_mx = m;
-    for (id = 0; id < S_APP0 + g_mx.napps; id++)
+    for (id = 0; id < MAX_SLIDERS; id++)
         g_applied[id] = *SliderVal(id);
     return changed;
 }
@@ -549,7 +517,8 @@ RowAt(int x, int y)
     return -1;
 }
 
-/* Tor suwaka (TRACK_H, wysrodkowany w pionie) wygladajacy jak pasek
+/* Tor suwaka (TRACK_H, przy dolnej krawedzi r - nad nim etykieta z
+ * DrawRow, dol rowno z boxem ikony) wygladajacy jak pasek
  * ui_meter (7asensors.c): odcinek od pozycji from (0..1; 0 = sam
  * poczatek toru) do galki kolorem col, reszta kolorem nieaktywnym,
  * obrys jak ui_meter (ui_draw_bevel + ui_draw_inner_bevel); galka = trojkat ostrzem w dol w kolorze tla z obwodka
@@ -560,8 +529,8 @@ DrawSlider(UiCtx *ctx, UiRect r, double frac, double from, const XColor *col)
     int span = r.w - 2 * KNOB_R;
     int kx = r.x + KNOB_R + (span > 0 ? (int)(span * frac + 0.5) : 0);
     int fx = from > 0 ? r.x + KNOB_R + (span > 0 ? (int)(span * from + 0.5) : 0) : r.x;
-    int cy = r.y + r.h / 2;
-    UiRect track = { r.x, cy - TRACK_H / 2, r.w, TRACK_H };
+    int cy = r.y + r.h - TRACK_H / 2;
+    UiRect track = { r.x, r.y + r.h - TRACK_H, r.w, TRACK_H };
     UiRect fill = track;
     XPoint knob[3];
 
@@ -695,12 +664,10 @@ DrawIcon(UiCtx *ctx, UiRect r, int i, int off,
                    bits, ui_theme_icon_fg(ctx));
 }
 
-/* Etykieta wiersza: ikonka (kwadrat ROW_H przy lewej krawedzi) albo
- * nazwa programu (bez boxa) przycieta do kolumny. */
+/* Etykieta wiersza: ikonka w kwadracie ROW_H przy lewej krawedzi. */
 static void
-DrawLabel(UiCtx *ctx, UiRect r, int id)
+DrawLabel(UiCtx *ctx, UiRect ir, int id)
 {
-    UiRect ir = { r.x, r.y, ROW_H, ROW_H };
     int off;
 
     switch (id) {
@@ -714,26 +681,46 @@ DrawLabel(UiCtx *ctx, UiRect r, int id)
     case S_BAL:
         DrawIcon(ctx, ir, id, 0, balance_width, balance_height, balance_bits);
         break;
-    case S_IN:
+    default:
         off = g_mx.in_mute || !g_mx.ok;
         if (off)
             DrawIcon(ctx, ir, id, off, mic_off_width, mic_off_height, mic_off_bits);
         else
             DrawIcon(ctx, ir, id, off, mic_width, mic_height, mic_bits);
         break;
-    default:
-        ui_set_clip(ctx, r);
-        ui_label(ctx, r, g_mx.app[id - S_APP0]);
-        ui_clear_clip(ctx);
-        break;
     }
 }
 
+/* "Nazwa: wartosc" do etykiety nad suwakiem. Balans: L/R = strona,
+ * w ktora przesuniety (ujemny = cichszy prawy = w lewo). Bez miksera
+ * "-" zamiast liczby. */
+static void
+FormatLabel(int id, char *buf, size_t sz)
+{
+    static const char *names[MAX_SLIDERS] = { "Volume", "Balance", "Microphone" };
+    int v = *SliderVal(id);
+    int muted = (id == S_OUT && g_mx.out_mute) || (id == S_IN && g_mx.in_mute);
+
+    if (!g_mx.ok)
+        snprintf(buf, sz, "%s: -", names[id]);
+    else if (id == S_BAL && v != 0)
+        snprintf(buf, sz, "%s: %c %d%%", names[id], v < 0 ? 'L' : 'R', v < 0 ? -v : v);
+    else if (id == S_BAL)
+        snprintf(buf, sz, "%s: center", names[id]);
+    else
+        snprintf(buf, sz, "%s: %d%%%s", names[id], v, muted ? " (muted)" : "");
+}
+
+/* Etykieta "Nazwa: wartosc" nad suwakiem (pas nad torem) + suwak. */
 static void
 DrawRow(UiCtx *ctx, int id)
 {
     const XColor *act = ui_theme_bar_active_bg(ctx);
+    UiRect sr = g_slider_r[id];
+    char text[48];
 
+    FormatLabel(id, text, sizeof(text));
+    ui_label_kv(ctx, (UiRect){ sr.x, sr.y, sr.w, sr.h - TRACK_H }, text);
     switch (id) {
     case S_OUT:
         DrawSlider(ctx, g_slider_r[id], g_mx.out / 100.0, 0,
@@ -742,30 +729,11 @@ DrawRow(UiCtx *ctx, int id)
     case S_BAL:
         DrawSlider(ctx, g_slider_r[id], (g_mx.bal + 100) / 200.0, 0.5, act);
         break;
-    case S_IN:
+    default:
         DrawSlider(ctx, g_slider_r[id], g_mx.in / 100.0, 0,
                    g_mx.in_mute ? &g_col_muted : act);
         break;
-    default:
-        DrawSlider(ctx, g_slider_r[id], g_mx.app_lvl[id - S_APP0] / 100.0, 0, act);
-        break;
     }
-}
-
-/* Szerokosc kolumny etykiet: ikonka albo najdluzsza nazwa programu,
- * max LABEL_MAX_W - suwaki we wszystkich wierszach zaczynaja sie rowno. */
-static int
-LabelWidth(UiCtx *ctx)
-{
-    int i, w = ROW_H;
-
-    for (i = 0; i < g_mx.napps; i++) {
-        int tw = ui_text_width(ctx, g_mx.app[i]);
-
-        if (tw > w)
-            w = tw;
-    }
-    return w > LABEL_MAX_W ? LABEL_MAX_W : w;
 }
 
 /* Stan przeciagania aktualizowany PRZED rysowaniem suwaka (wzorzec "najpierw
@@ -792,15 +760,14 @@ static void
 draw(UiCtx *ctx, int win_w)
 {
     int m = ui_window_margin(ctx);
-    int id, lw, y = V_MARGIN;
+    int id, y = V_MARGIN;
 
     UpdateDrag(ctx);
 
     memset(g_row_r, 0, sizeof(g_row_r));
     memset(g_slider_r, 0, sizeof(g_slider_r));
-    lw = LabelWidth(ctx);
     /* bez boxa wokol wierszy - w boxach tylko ikonki (DrawLabel) */
-    for (id = 0; id < S_APP0 + g_mx.napps; id++) {
+    for (id = 0; id < MAX_SLIDERS; id++) {
         UiRect row;
 
         if (!SliderShown(id))
@@ -808,9 +775,9 @@ draw(UiCtx *ctx, int win_w)
         row = (UiRect){ m, y, win_w - 2 * m, ROW_H };
         y += ROW_H + ROW_GAP;
         g_row_r[id]    = row;
-        g_slider_r[id] = (UiRect){ row.x + lw + ROW_GAP, row.y,
-                                   row.w - lw - ROW_GAP, row.h };
-        DrawLabel(ctx, (UiRect){ row.x, row.y, lw, row.h }, id);
+        g_slider_r[id] = (UiRect){ row.x + ROW_H + ROW_GAP, row.y,
+                                   row.w - ROW_H - ROW_GAP, row.h };
+        DrawLabel(ctx, (UiRect){ row.x, row.y, ROW_H, ROW_H }, id);
         DrawRow(ctx, id);
     }
 }
@@ -820,7 +787,7 @@ draw(UiCtx *ctx, int win_w)
 /* ------------------------------------------------------------------ */
 
 /* V_MARGIN + wiersze z odstepami + V_MARGIN; dla jednego wiersza
- * 6+30+6 = 42 */
+ * 6+40+6 = 52 */
 static int
 WinHeight(int rows)
 {
@@ -1075,7 +1042,8 @@ main(int argc, char **argv)
             next_poll_ms = now_ms() + POLL_MS;
         }
 
-        /* programy pojawiaja sie/znikaja - okno rosnie/maleje o wiersze;
+        /* balans/mikrofon pojawiaja sie/znikaja (zmiana urzadzenia) - okno
+         * rosnie/maleje o wiersze;
          * ui_resize dopiero w ConfigureNotify */
         if (WinHeight(NumRows()) != want_h) {
             want_h = WinHeight(NumRows());
