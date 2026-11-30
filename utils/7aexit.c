@@ -17,6 +17,11 @@
  * (24px SVG -> rsvg-convert, prog alfa 50%, przyciecie do obrysu; odbicie
  * lewej polowy tylko dla symetrycznej power_settings_new), rysowane
  * ui_draw_bitmap. power_settings_new sluzy tez za ikonke WMHints.
+ * Zasoby 7aExit.rebootIcon/haltIcon/quitIcon (plik .svg, "~/" dozwolone)
+ * zastepuja je ikonami wektorowymi w stylu IRIX (vicon.c, jak w 7acenter),
+ * skalowanymi z przyciskiem tak, by sam rysunek (obrys punktow, nie caly
+ * viewBox) wypelnil przycisk minus VEC_PAD; pusty zasob albo blad
+ * wczytania = ikonka XBM.
  * Klikniecie odpala komende przez fork + execl("/bin/sh","sh","-c",...) -
  * fire-and-forget; apka pozostaje otwarta. Zamkniecie: Escape lub WM close.
  *
@@ -44,6 +49,7 @@
 #include <X11/Xutil.h>
 #include <X11/keysym.h>
 #include "../ui.h"
+#include "../vicon.h"
 #include "icons/power_settings_new_48.xbm"
 #include "icons/restart_alt.xbm"
 #include "icons/power_settings_new.xbm"
@@ -57,6 +63,7 @@
 #define BTN_GAP   3      /* staly odstep poziomy miedzy przyciskami (px) */
 #define BORDER_W  1
 #define V_MARGIN  6      /* odstep pionowy przyciskow od krawedzi okna - jak 7acal.c */
+#define VEC_PAD   4      /* swiatlo miedzy rysunkiem .svg a krawedzia przycisku */
 
 /* ------------------------------------------------------------------
  * Dane przyciskow
@@ -128,6 +135,100 @@ static const Icon g_icons[N_BTNS] = {
     ICON(restart_alt), ICON(power_settings_new), ICON(logout)
 };
 
+/* Ikony .svg z zasobow (kolejnosc jak g_icons), wczytywane po ui_init w
+ * load_vicons; wlasciciel: main (vicon_free przed ui_destroy). */
+static const char *g_vicon_res[N_BTNS][2] = {
+    { "7aExit.rebootIcon", "7aExit.RebootIcon" },
+    { "7aExit.haltIcon",   "7aExit.HaltIcon" },
+    { "7aExit.quitIcon",   "7aExit.QuitIcon" }
+};
+static Vicon g_vicons[N_BTNS];
+static int   g_has_vicon[N_BTNS];
+static int   g_vbox[N_BTNS][4]; /* obrys rysunku x0,y0,x1,y1 (jedn. VICON_UNIT) */
+
+/* Obrys wszystkich punktow ikony - viewBox ikon IRIX bywa duzo szerszy
+ * niz sam rysunek, a skalujemy do rysunku. */
+static void
+vicon_bbox(const Vicon *v, int bb[4])
+{
+    int i;
+
+    bb[0] = bb[1] = VICON_UNIT;
+    bb[2] = bb[3] = 0;
+    for (i = 0; i < v->npts; i++) {
+        int x = v->pts[2 * i], y = v->pts[2 * i + 1];
+
+        if (x < bb[0]) bb[0] = x;
+        if (y < bb[1]) bb[1] = y;
+        if (x > bb[2]) bb[2] = x;
+        if (y > bb[3]) bb[3] = y;
+    }
+    if (bb[2] <= bb[0] || bb[3] <= bb[1]) { /* pusta/zdegenerowana */
+        bb[0] = bb[1] = 0;
+        bb[2] = bb[3] = VICON_UNIT;
+    }
+}
+
+/* "~/x" -> "$HOME/x" - tylko prefiks "~/" (jak ExpandHome w 7agroff.c) */
+static void
+expand_home(const char *in, char *out, size_t outsz)
+{
+    const char *home = getenv("HOME");
+
+    if (in[0] == '~' && in[1] == '/' && home)
+        snprintf(out, outsz, "%s%s", home, in + 1);
+    else
+        snprintf(out, outsz, "%s", in);
+}
+
+/* Polprzezroczyste wypelnienia mieszane z tlem przycisku (buttonBackground) */
+static void
+load_vicons(UiCtx *ctx)
+{
+    char raw[1024], path[1024];
+    int  i;
+
+    for (i = 0; i < N_BTNS; i++) {
+        ui_resource_string(g_dpy, g_vicon_res[i][0], g_vicon_res[i][1],
+                           raw, sizeof(raw), "");
+        if (!raw[0])
+            continue;
+        expand_home(raw, path, sizeof(path));
+        g_has_vicon[i] = vicon_load(g_dpy, path, ui_theme_button_bg(ctx), &g_vicons[i]);
+        if (g_has_vicon[i])
+            vicon_bbox(&g_vicons[i], g_vbox[i]);
+        else
+            fprintf(stderr, "7aexit: nie mozna wczytac ikony %s\n", path);
+    }
+}
+
+/* Ikonka przycisku i: .svg, ktorej rysunek wypelnia przycisk minus VEC_PAD
+ * (z zachowaniem proporcji, wysrodkowany), albo bitmapa XBM. vicon_draw
+ * mapuje caly viewBox na kwadrat side x side, wiec kwadrat jest wiekszy niz
+ * przycisk i przesuniety tak, by obrys rysunku trafil na srodek. */
+static void
+draw_icon(UiCtx *ctx, int i, UiRect r)
+{
+    const Icon *ico = &g_icons[i];
+    const int  *bb = g_vbox[i];
+    int         aw = r.w - 2 * VEC_PAD, ah = r.h - 2 * VEC_PAD;
+
+    if (g_has_vicon[i] && aw > 0 && ah > 0) {
+        long bw = bb[2] - bb[0], bh = bb[3] - bb[1];
+        long side = (long)aw * VICON_UNIT / bw;
+        int  cx, cy;
+
+        if ((long)ah * VICON_UNIT / bh < side)
+            side = (long)ah * VICON_UNIT / bh;
+        cx = r.x + r.w / 2 - (int)(side * (bb[0] + bb[2]) / 2 / VICON_UNIT);
+        cy = r.y + r.h / 2 - (int)(side * (bb[1] + bb[3]) / 2 / VICON_UNIT);
+        vicon_draw(ctx, &g_vicons[i], (UiRect){ cx, cy, (int)side, (int)side });
+        return;
+    }
+    ui_draw_bitmap(ctx, r.x + (r.w - ico->w) / 2, r.y + (r.h - ico->h) / 2,
+                   ico->w, ico->h, ico->bits, ui_theme_icon_fg(ctx));
+}
+
 /* ------------------------------------------------------------------
  * Rysowanie klatki.
  *
@@ -181,12 +282,10 @@ draw(UiCtx *ctx, int win_w, int win_h)
     /* --- Przyciski: 3 ikonki poziomo, bez boxa --- */
     for (i = 0; i < N_BTNS; i++) {
         UiRect ic = ui_rect_col(row, i, N_BTNS, BTN_GAP);
-        const Icon *ico = &g_icons[i];
         int clicked = ui_button(ctx, ic, "");
 
         ui_set_clip(ctx, ic);
-        ui_draw_bitmap(ctx, ic.x + (ic.w - ico->w) / 2, ic.y + (ic.h - ico->h) / 2,
-                       ico->w, ico->h, ico->bits, ui_theme_icon_fg(ctx));
+        draw_icon(ctx, i, ic);
         ui_clear_clip(ctx);
 
         if (clicked)
@@ -329,6 +428,7 @@ main(int argc, char **argv)
         return 1;
     }
     ui_set_window_icon(ctx, power_settings_new_48_width, power_settings_new_48_height, power_settings_new_48_bits);
+    load_vicons(ctx);
 
     running = 1;
     redraw  = 1;
@@ -384,6 +484,8 @@ main(int argc, char **argv)
         }
     }
 
+    for (i = 0; i < N_BTNS; i++)
+        vicon_free(dpy, &g_vicons[i]);
     ui_destroy(ctx);
     XFreeGC(dpy, gc);
     XCloseDisplay(dpy);

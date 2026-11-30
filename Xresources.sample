@@ -255,6 +255,18 @@
 !7aBubbles.boxIcon:               ~/.fvwm/icons/scalable/projects.svg
 
 ! -----------------------------------------------------------------------
+! 7aexit (per-apka, w odroznieniu od globalnych wpisow wyzej)
+! -----------------------------------------------------------------------
+!
+! Ikony przyciskow Reboot/Halt/Quit: plik .svg (wektor w stylu IRIX, ten sam
+! podzbior co w 7acenter), "~/" dozwolone, sam rysunek skalowany na caly
+! przycisk (minus 4 px); pusty albo blad wczytania = wbudowana ikonka
+! Material Design
+!7aExit.rebootIcon:               ~/.fvwm/icons/scalable/restart.svg
+!7aExit.haltIcon:                 ~/.fvwm/icons/scalable/halt.svg
+!7aExit.quitIcon:                 ~/.fvwm/icons/scalable/exit.svg
+
+! -----------------------------------------------------------------------
 ! 7arss (per-apka, w odroznieniu od globalnych wpisow wyzej)
 ! -----------------------------------------------------------------------
 !
