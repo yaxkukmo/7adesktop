@@ -6,11 +6,13 @@
  * automatyczne zawijanie dlugich wierszy do szerokosci okna) - gdy nie
  * miesci sie w dostepnej wysokosci, box dostaje scrollbar przewijany
  * wierszami (strzalki + kropki stron, jak w utils/7arss.c/7atube.c). Po
- * lewej przezroczysty box stalego rozmiaru (rowek jak
- * UiBoxStyle.transparent) z ikona info
- * (domyslnie) albo warning (-warning, a takze -confirm), po prawej
- * box informacyjny z tekstem tej samej wysokosci, pod nimi przyciski;
+ * lewej ikona info (domyslnie) albo warning (-warning, a takze -confirm)
+ * wprost na tle okna, bez boxa, po prawej box informacyjny z tekstem,
+ * pod nimi przyciski;
  * obrysy jak ui_box_begin (ui_draw_bevel, 3D przy borderStyle: 3d).
+ * Zasoby 7aMessage.infoIcon/warningIcon (.svg, "~/" dozwolone) zastepuja
+ * te ikony wektorowymi (vicon.c); pusty/bledny = wbudowana .xbm. Plik
+ * czytany po ui_init, wiec unveil/pledge sa zakladane dopiero po nim.
  *
  * Tlo boxa z tekstem (boxInfoBackground) i kolor tekstu (foreground) sa
  * NIEZALEZNIE konfigurowalne przez baze zasobow X - to nie nowy mechanizm,
@@ -31,6 +33,7 @@
 #include <X11/Xlib.h>
 #include <X11/Xutil.h>
 #include "../ui.h"
+#include "../vicon.h"
 #include "icons/chat_48.xbm"
 #include "icons/info_48.xbm"
 #include "icons/warning_48.xbm"
@@ -57,6 +60,37 @@ static UiRect g_viewport_r = { 0, 0, 0, 0 };  /* z ostatniej klatki - do kolka m
 static int g_scroll = 0;   /* indeks pierwszego widocznego wiersza */
 static int g_confirm = 0;  /* -confirm: Yes/No zamiast Quit; Yes=1, No=2 */
 static int g_warning = 0;  /* -warning (lub -confirm): ikona warning zamiast info */
+
+/* ikona .svg z zasobu infoIcon/warningIcon; wlasciciel: main (vicon_free
+ * przed ui_destroy) */
+static Vicon g_vicon;
+static int   g_has_vicon;
+
+/* wczytuje .svg z zasobu infoIcon albo warningIcon (wg g_warning) do
+ * g_vicon; polprzezroczyste wypelnienia mieszane z tlem okna (ikona
+ * lezy wprost na nim) */
+static void
+load_icon(Display *dpy, UiCtx *ctx)
+{
+    const char *home = getenv("HOME");
+    char raw[1024], path[1024];
+
+    if (g_warning)
+        ui_resource_string(dpy, "7aMessage.warningIcon", "7aMessage.WarningIcon",
+                           raw, sizeof(raw), "");
+    else
+        ui_resource_string(dpy, "7aMessage.infoIcon", "7aMessage.InfoIcon",
+                           raw, sizeof(raw), "");
+    if (!raw[0])
+        return;
+    if (raw[0] == '~' && (raw[1] == '/' || raw[1] == '\0') && home)
+        snprintf(path, sizeof(path), "%s%s", home, raw + 1);
+    else
+        snprintf(path, sizeof(path), "%s", raw);
+    g_has_vicon = vicon_load(dpy, path, ui_theme_bg(ctx), &g_vicon);
+    if (!g_has_vicon)
+        fprintf(stderr, "7amessage: nie mozna wczytac ikony %s\n", path);
+}
 
 /* -------------------------------------------------------------------- */
 /* Zawijanie tekstu                                                     */
@@ -252,8 +286,8 @@ draw(UiCtx *ctx, int win_w, int win_h)
         style_ready = 1;
     }
 
-    /* uklad: po lewej przezroczysty box z ikona info/warning, po prawej
-     * box informacyjny z tekstem (ta sama wysokosc), pod nimi przyciski.
+    /* uklad: po lewej ikona info/warning wprost na tle okna (bez boxa),
+     * po prawej box informacyjny z tekstem, pod nimi przyciski.
      * Wszystkie odstepy = ui_window_margin: od krawedzi okna, ikona-tekst,
      * boxy-przyciski. */
     y0 = margin;
@@ -261,12 +295,12 @@ draw(UiCtx *ctx, int win_w, int win_h)
     if (btn_y < y0 + line_h + 2 * style.padding_t + margin)
         btn_y = y0 + line_h + 2 * style.padding_t + margin;
 
-    /* box ikony ma STALY rozmiar (ikona + padding), przyklejony do gory -
-     * z oknem rosnie tylko box z tekstem */
+    /* ikona ma STALY rozmiar, przyklejona do gory - z oknem rosnie tylko
+     * box z tekstem */
     icon_r.x = margin;
     icon_r.y = y0;
-    icon_r.w = info_48_width + 2 * style.padding_l;
-    icon_r.h = info_48_height + 2 * style.padding_t;
+    icon_r.w = info_48_width;
+    icon_r.h = info_48_height;
 
     box_r.x = icon_r.x + icon_r.w + margin;
     box_r.y = y0;
@@ -274,14 +308,12 @@ draw(UiCtx *ctx, int win_w, int win_h)
     box_r.h = (btn_y - margin) - y0;
     if (box_r.w < 20) box_r.w = 20;
 
-    /* box ikony jak ui_box_begin z transparent=1: bez wypelnienia, ramka
-     * jako wklesly rowek w 3D, plasko pojedyncza ramka */
-    ui_draw_groove(ctx, icon_r, style.border_w, ui_theme_line_fg(ctx), ui_theme_bg(ctx));
-    ui_draw_bitmap(ctx, icon_r.x + (icon_r.w - info_48_width) / 2,
-                   icon_r.y + (icon_r.h - info_48_height) / 2,
-                   info_48_width, info_48_height,
-                   g_warning ? warning_48_bits : info_48_bits,
-                   ui_theme_icon_fg(ctx));
+    if (g_has_vicon)
+        vicon_draw(ctx, &g_vicon, icon_r);
+    else
+        ui_draw_bitmap(ctx, icon_r.x, icon_r.y, info_48_width, info_48_height,
+                       g_warning ? warning_48_bits : info_48_bits,
+                       ui_theme_icon_fg(ctx));
 
     /* tlo calego boxa (WRAZ z paddingiem) narysowane TERAZ, przed
      * wyliczeniem text_col_r - inaczej pierscien paddingu miedzy ramka a
@@ -455,40 +487,6 @@ main(int argc, char **argv)
         }
     }
 
-#ifdef __OpenBSD__
-    /* unveil + pledge (nie samo pledge) - w odroznieniu od 7afm/7atodo/
-     * 7aweather itd. ta apka NIE fork+exec'uje niczego, wiec zawezenie
-     * widocznych sciezek nie kolisuje z niczym. Ten sam wzorzec/zestaw
-     * sciezek co utils/7aclip.c:388-415 (X11/fontconfig/Xauthority) -
-     * to minimum, zeby polaczyc sie z serwerem X i otworzyc font. */
-    {
-        const char *home = getenv("HOME");
-        char home_fontcfg[1024];
-        char xauth_buf[1024];
-        const char *xauth_path;
-
-        snprintf(home_fontcfg, sizeof(home_fontcfg), "%s/.fontconfig",
-                 home ? home : ".");
-        if (unveil("/usr", "r")            == -1) { perror("unveil"); return 1; }
-        if (unveil("/etc", "r")            == -1) { perror("unveil"); return 1; }
-        if (unveil("/var", "r")            == -1) { perror("unveil"); return 1; }
-        if (unveil("/tmp/.X11-unix", "rw") == -1) { perror("unveil"); return 1; }
-        if (unveil(home_fontcfg, "r")      == -1) { perror("unveil"); return 1; }
-        xauth_path = getenv("XAUTHORITY");
-        if (!xauth_path) {
-            snprintf(xauth_buf, sizeof(xauth_buf), "%s/.Xauthority",
-                     home ? home : ".");
-            xauth_path = xauth_buf;
-        }
-        if (unveil(xauth_path, "r")        == -1) { perror("unveil"); return 1; }
-        if (unveil(NULL, NULL)             == -1) { perror("unveil"); return 1; }
-        if (pledge("stdio rpath unix prot_exec", NULL) == -1) {
-            perror("pledge");
-            return 1;
-        }
-    }
-#endif
-
     dpy = XOpenDisplay(NULL);
     if (!dpy) {
         fprintf(stderr, "brak polaczenia z X11 (sprawdz $DISPLAY)\n");
@@ -541,6 +539,43 @@ main(int argc, char **argv)
         return 1;
     }
     ui_set_window_icon(ctx, chat_48_width, chat_48_height, chat_48_bits);
+    load_icon(dpy, ctx);
+
+#ifdef __OpenBSD__
+    /* unveil + pledge (nie samo pledge) - w odroznieniu od 7afm/7atodo/
+     * 7aweather itd. ta apka NIE fork+exec'uje niczego, wiec zawezenie
+     * widocznych sciezek nie kolisuje z niczym. Ten sam wzorzec/zestaw
+     * sciezek co utils/7aclip.c:388-415 (X11/fontconfig/Xauthority) -
+     * to minimum, zeby polaczyc sie z serwerem X i otworzyc font. Zakladane
+     * po ui_init i load_icon - plik .svg ikony moze lezec poza tymi
+     * sciezkami (np. ~/.fvwm), a fontconfig czyta pozniej z /usr i /etc. */
+    {
+        const char *home = getenv("HOME");
+        char home_fontcfg[1024];
+        char xauth_buf[1024];
+        const char *xauth_path;
+
+        snprintf(home_fontcfg, sizeof(home_fontcfg), "%s/.fontconfig",
+                 home ? home : ".");
+        if (unveil("/usr", "r")            == -1) { perror("unveil"); return 1; }
+        if (unveil("/etc", "r")            == -1) { perror("unveil"); return 1; }
+        if (unveil("/var", "r")            == -1) { perror("unveil"); return 1; }
+        if (unveil("/tmp/.X11-unix", "rw") == -1) { perror("unveil"); return 1; }
+        if (unveil(home_fontcfg, "r")      == -1) { perror("unveil"); return 1; }
+        xauth_path = getenv("XAUTHORITY");
+        if (!xauth_path) {
+            snprintf(xauth_buf, sizeof(xauth_buf), "%s/.Xauthority",
+                     home ? home : ".");
+            xauth_path = xauth_buf;
+        }
+        if (unveil(xauth_path, "r")        == -1) { perror("unveil"); return 1; }
+        if (unveil(NULL, NULL)             == -1) { perror("unveil"); return 1; }
+        if (pledge("stdio rpath unix prot_exec", NULL) == -1) {
+            perror("pledge");
+            return 1;
+        }
+    }
+#endif
 
     running = 1;
     redraw = 1;
@@ -616,6 +651,7 @@ main(int argc, char **argv)
         }
     }
 
+    vicon_free(dpy, &g_vicon);
     ui_destroy(ctx);
     XFreeGC(dpy, gc);
     XCloseDisplay(dpy);
