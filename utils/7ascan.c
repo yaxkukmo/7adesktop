@@ -95,7 +95,7 @@
 #define FIELD_LEN 256
 #define NUM_LEN 16
 #define KNOB_R 6                  /* promien galki suwaka (wzorem 7avol.c) */
-#define TRACK_H 4
+#define TRACK_H 20                /* = wysokosc paskow ui_meter w 7asensors.c */
 #define HIST_W 256                /* szerokosc wnetrza histogramu = liczba binow */
 #define CMD_LEN 256
 #define UGEN_LEN 16
@@ -959,13 +959,15 @@ UpdateDrag(UiCtx *ctx)
 }
 
 /* Wiersz "Etykieta: [tor suwaka] wartosc". Tor jak w 7avol.c: czesc do
- * galki kolorem aktywnym, reszta nieaktywnym, galka w kolorze tekstu. */
+ * galki kolorem aktywnym, reszta nieaktywnym, obrys jak ui_meter, galka =
+ * trojkat w kolorze tla z obwodka 1 px w kolorze tekstu. */
 static void
 SliderRow(UiCtx *ctx, UiRect row, Param *p)
 {
     static int vw = 0;
     UiRect rest = LabeledRow(ctx, row, p->label);
     UiRect track, fill, val;
+    XPoint knob[3];
     char buf[NUM_LEN];
     int span, kx, cy;
 
@@ -984,7 +986,15 @@ SliderRow(UiCtx *ctx, UiRect row, Param *p)
     ui_fill_round_rect(ctx, track, ui_theme_bar_inactive_bg(ctx));
     if (fill.w > 0)
         ui_fill_round_rect(ctx, fill, ui_theme_bar_active_bg(ctx));
-    ui_fill_circle(ctx, kx, cy, KNOB_R, ui_theme_fg(ctx));
+    ui_draw_bevel(ctx, track, 1, ui_theme_line_fg(ctx), 1);
+    ui_draw_inner_bevel(ctx, track, 1, ui_theme_line_fg(ctx),
+                        ui_theme_bar_inactive_bg(ctx), 1);
+    knob[0] = (XPoint) { (short) (kx - KNOB_R), (short) (cy - KNOB_R) };
+    knob[1] = (XPoint) { (short) (kx + KNOB_R), (short) (cy - KNOB_R) };
+    knob[2] = (XPoint) { (short) kx, (short) (cy + KNOB_R) };
+    ui_fill_triangle(ctx, knob[0].x, knob[0].y, knob[1].x, knob[1].y,
+                     knob[2].x, knob[2].y, ui_theme_bg(ctx));
+    ui_draw_polyline(ctx, knob, 3, 1, ui_theme_fg(ctx));
     snprintf(buf, sizeof(buf), p->fmt, p->val);
     ui_label(ctx, val, buf);
 }
