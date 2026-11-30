@@ -12,15 +12,16 @@
  *    funkcje przewijaja tez box opisu).
  *  - utils/7afilm.c/7acenter.c: zakladki ui_tabs na gornej krawedzi boxa.
  *
- * Zrodla = zakladki: Wykop, Hejto, Reddit, Google (News). Kazde ma wlasna
+ * Zrodla = zakladki: Wykop, Hejto, Mastodon, Google (News). Kazde ma wlasna
  * liste feedow z zasobow X (ParseSources, patrz Xresources.sample):
  *  - 7aRSS.wykop:  URL-e feedow rozdzielone spacjami (domyslnie
  *                  https://wykop.pl/rss - glowna; jest tez .../rss/upcoming).
  *  - 7aRSS.hejto:  jak wykop (domyslnie https://hejto.pl/rss.xml - gorace,
  *                  jedyny znaleziony feed Hejto).
- *  - 7aRSS.reddit: subreddity rozdzielone spacjami, kazdy moze byc
- *                  "a+b+c" (multireddit Reddita = JEDEN request) - domyslnie
- *                  jeden, bo Reddit szybko odpowiada 429 na serie requestow.
+ *  - 7aRSS.mastodon: elementy rozdzielone spacjami: "tag" = publiczne
+ *                  posty z hashtagiem (https://mastodon.social/tags/tag.rss),
+ *                  "@konto" = posty konta (/@konto.rss), albo pelny URL
+ *                  (inna instancja). Mastodon oddaje 20 ostatnich postow.
  *  - 7aRSS.google: zapytania Google News rozdzielone ';' (zapytanie moze
  *                  miec spacje), "top" = top stories bez /search.
  * Pozycje z kilku feedow jednego zrodla sa mieszane w jedna liste (limit
@@ -30,16 +31,18 @@
  *
  * Parsowanie jest celowo najprostsze z mozliwych (strstr, bez parsera
  * XML - KISS w CLAUDE.md): RSS 2.0 (Wykop, Google: <item><title><link>)
- * i Atom (Reddit: <entry><title><link href="..."/>). Element jest
- * NUL-terminowany w miejscu w g_rss_buf zamiast kopiowany - wpis Reddita
- * ma przed <title> kilka KB <content>, stala kopia by go ucinala.
- * DecodeEntities zna podstawowe encje XML i numeryczne &#N;/&#xN;
- * (zamieniane na UTF-8 - Reddit pisze tak apostrofy).
+ * i Atom (<entry><title><link href="..."/>). Element jest NUL-terminowany
+ * w miejscu w g_rss_buf zamiast kopiowany - wpis moze miec kilka KB
+ * opisu, stala kopia by go ucinala. DecodeEntities zna podstawowe encje
+ * XML i numeryczne &#N;/&#xN; (zamieniane na UTF-8). Post Mastodona nie
+ * ma <title> - tytul = "@autor: " (z linku) + poczatek tresci (PostTitle).
+ * Ten sam link drugi raz w zrodle (post z kilkoma obserwowanymi tagami)
+ * jest pomijany.
  *
  * Kazdy URL laduje w popen("curl ... 'URL'"), wiec przy wczytywaniu
  * konfiguracji odrzucany jest URL z apostrofem/znakiem sterujacym, nazwa
- * subreddita spoza [A-Za-z0-9_+], a zapytanie Google idzie przez UrlEncode.
- * -A (User-Agent): Reddit odrzuca domyslny agent curla.
+ * tagu/konta Mastodona spoza [A-Za-z0-9_], a zapytanie Google idzie przez
+ * UrlEncode.
  *
  * Klik w wiersz zaznacza pozycje i pokazuje jej opis (<description>/
  * <content>/<summary>, CDATA, HTML wyciety) w boxie pod lista, przewijany
@@ -98,8 +101,10 @@
 
 #define GOOGLE_BASE "https://news.google.com/rss"
 #define GOOGLE_LOCALE "hl=pl-PL&gl=PL&ceid=PL:pl"
+#define MASTODON_BASE "https://mastodon.social"
+#define POST_TITLE_CHARS 120   /* poczatek tresci posta Mastodona jako tytul */
 
-enum { SRC_WYKOP, SRC_HEJTO, SRC_REDDIT, SRC_GOOGLE, SRC_COUNT };
+enum { SRC_WYKOP, SRC_HEJTO, SRC_MASTODON, SRC_GOOGLE, SRC_COUNT };
 
 typedef struct {
     char feeds[MAX_FEEDS][LINK_LEN];
@@ -114,7 +119,7 @@ typedef struct {
     char status[128];
 } Source;
 
-static const char *g_tab_labels[SRC_COUNT] = { "Wykop", "Hejto", "Reddit", "Google" };
+static const char *g_tab_labels[SRC_COUNT] = { "Wykop", "Hejto", "Mastodon", "Google" };
 
 static Source g_src[SRC_COUNT];
 static int g_tab = SRC_WYKOP;
@@ -199,27 +204,36 @@ ParseWykop(Source *s, char *conf)
 }
 
 static int
-ValidSubreddit(const char *name)
+ValidMastodonName(const char *name)
 {
+    if (*name == '\0')
+        return 0;
     for (; *name; name++)
-        if (!isalnum((unsigned char) *name) && *name != '_' && *name != '+')
+        if (!isalnum((unsigned char) *name) && *name != '_')
             return 0;
     return 1;
 }
 
+/* "tag" -> /tags/tag.rss, "@konto" -> /@konto.rss, "...://..." = URL */
 static void
-ParseReddit(Source *s, char *conf)
+ParseMastodon(Source *s, char *conf)
 {
     char *save = NULL, *tok;
     char url[LINK_LEN];
 
     for (tok = strtok_r(conf, " \t", &save); tok; tok = strtok_r(NULL, " \t", &save)) {
-        if (!ValidSubreddit(tok)) {
-            fprintf(stderr, "7arss: skipping invalid subreddit: %s\n", tok);
+        int account = (*tok == '@');
+
+        if (strstr(tok, "://")) {
+            AddFeed(s, tok);
             continue;
         }
-        /* limit=100 - bez niego Reddit oddaje tylko 25 wpisow */
-        snprintf(url, sizeof(url), "https://www.reddit.com/r/%s/.rss?limit=100", tok);
+        if (!ValidMastodonName(tok + account)) {
+            fprintf(stderr, "7arss: skipping invalid Mastodon tag/account: %s\n", tok);
+            continue;
+        }
+        snprintf(url, sizeof(url), account ? MASTODON_BASE "/%s.rss"
+                                           : MASTODON_BASE "/tags/%s.rss", tok);
         AddFeed(s, url);
     }
 }
@@ -266,9 +280,9 @@ ParseSources(Display *dpy)
     ui_resource_string(dpy, "7aRSS.hejto", "7aRSS.Hejto", conf, sizeof(conf),
                        "https://hejto.pl/rss.xml");
     ParseWykop(&g_src[SRC_HEJTO], conf);    /* tez zwykla lista URL-i RSS */
-    ui_resource_string(dpy, "7aRSS.reddit", "7aRSS.Reddit", conf, sizeof(conf),
-                       "linux+openbsd+archaeology");
-    ParseReddit(&g_src[SRC_REDDIT], conf);
+    ui_resource_string(dpy, "7aRSS.mastodon", "7aRSS.Mastodon", conf, sizeof(conf),
+                       "openbsd linux");
+    ParseMastodon(&g_src[SRC_MASTODON], conf);
     ui_resource_string(dpy, "7aRSS.google", "7aRSS.Google", conf, sizeof(conf),
                        "top;linux OR bsd;archeologia");
     ParseGoogle(&g_src[SRC_GOOGLE], conf);
@@ -336,7 +350,7 @@ DecodeEntities(const char *in, char *out, size_t outsz)
     static const struct { const char *ent; char ch; } table[] = {
         { "&amp;", '&' }, { "&lt;", '<' }, { "&gt;", '>' },
         { "&quot;", '"' }, { "&apos;", '\'' },
-        { "&nbsp;", ' ' },   /* w opisach z HTML-em (Reddit) */
+        { "&nbsp;", ' ' },   /* w opisach z HTML-em */
     };
     size_t oi = 0;
 
@@ -457,10 +471,19 @@ ExtractLink(const char *block, char *out, size_t outsz)
     return out[0] ? 0 : -1;
 }
 
-/* W miejscu: tagi HTML -> spacja, ciagi bialych znakow -> jedna spacja,
- * bez spacji na poczatku i koncu. Wynik nigdy nie jest dluzszy od
- * wejscia, wiec bez osobnego bufora. Niedomkniety tag (opis uciety
- * przez raw[] w ExtractTagContent) wycina reszte tekstu. */
+/* <span>/</span> nie rozdziela slow - Mastodon tnie nim linki
+ * ("https://" + "host/..." w osobnych spanach) i hashtagi ("#<span>tag"). */
+static int
+IsInlineTag(const char *p)
+{
+    return (strncmp(p, "<span", 5) == 0 && (p[5] == '>' || p[5] == ' ')) ||
+           strncmp(p, "</span>", 7) == 0;
+}
+
+/* W miejscu: tagi HTML -> spacja (poza IsInlineTag), ciagi bialych znakow
+ * -> jedna spacja, bez spacji na poczatku i koncu. Wynik nigdy nie jest
+ * dluzszy od wejscia, wiec bez osobnego bufora. Niedomkniety tag (opis
+ * uciety przez raw[] w ExtractTagContent) wycina reszte tekstu. */
 static void
 StripHtml(char *s)
 {
@@ -468,6 +491,11 @@ StripHtml(char *s)
     int in_tag = 0, space = 1;  /* space=1: pomin wiodace biale znaki */
 
     for (; *in; in++) {
+        if (*in == '<' && IsInlineTag(in)) {
+            in = strchr(in, '>');
+            if (!in) break;
+            continue;
+        }
         if (*in == '<') in_tag = 1;
         if (in_tag || isspace((unsigned char) *in)) {
             if (*in == '>') in_tag = 0;
@@ -483,16 +511,14 @@ StripHtml(char *s)
 }
 
 /* Opis wpisu jako zwykly tekst: RSS <description> (Wykop: CDATA z <img>,
- * Google: lista <a> z powiazanymi artykulami), Atom <content>/<summary>
- * (Reddit: HTML zakodowany encjami). ExtractTagContent dekoduje encje
- * RAZ - to odslania tagi Reddita, wiec dopiero potem StripHtml, a drugie
- * DecodeEntities rozwija encje z samego tekstu (Reddit: "&amp;nbsp;").
- * Stopka Reddita "submitted by /u/... [link] [comments]" ucinana. */
+ * Google: lista <a> z powiazanymi artykulami, Mastodon: HTML zakodowany
+ * encjami), Atom <content>/<summary>. ExtractTagContent dekoduje encje
+ * RAZ - to odslania zakodowane tagi, wiec dopiero potem StripHtml, a
+ * drugie DecodeEntities rozwija encje z samego tekstu ("&amp;nbsp;"). */
 static void
 ExtractDescription(const char *block, char *out, size_t outsz)
 {
     char html[DESC_HTML_LEN];
-    char *footer;
 
     out[0] = '\0';
     if (ExtractTagContent(block, "description", html, sizeof(html)) != 0 &&
@@ -500,18 +526,55 @@ ExtractDescription(const char *block, char *out, size_t outsz)
         ExtractTagContent(block, "summary", html, sizeof(html)) != 0)
         return;
     StripHtml(html);
-    footer = strstr(html, "submitted by /u/");
-    if (footer) {
-        while (footer > html && footer[-1] == ' ') footer--;
-        *footer = '\0';
-    }
     DecodeEntities(html, out, outsz);
+}
+
+/* Tytul posta bez <title> (Mastodon): "@autor: " z linku
+ * (https://host/@autor/ID) + najwyzej POST_TITLE_CHARS znakow tresci,
+ * ciete na granicy znaku UTF-8, z "..." gdy tresc jest dluzsza. */
+static void
+PostTitle(const char *link, const char *desc, char *out, size_t outsz)
+{
+    const char *at = strstr(link, "/@");
+    const char *p = desc;
+    size_t n;
+    int chars = 0;
+
+    out[0] = '\0';
+    if (at) {
+        int alen = (int) strcspn(at + 1, "/");
+
+        snprintf(out, outsz, "%.*s: ", alen, at + 1);
+    }
+    while (*p && chars < POST_TITLE_CHARS) {
+        p++;
+        while ((*p & 0xC0) == 0x80) p++;   /* bajty kontynuacji UTF-8 */
+        chars++;
+    }
+    n = strlen(out);
+    snprintf(out + n, outsz - n, "%.*s%s", (int) (p - desc), desc,
+             *p ? "..." : "");
+    if (desc[0] == '\0' && n >= 2)
+        out[n - 2] = '\0';                 /* sam "@autor", bez ": " */
+}
+
+static int
+HasLink(const Source *s, const char *link)
+{
+    int i;
+
+    for (i = 0; i < s->item_count; i++)
+        if (strcmp(s->links[i], link) == 0)
+            return 1;
+    return 0;
 }
 
 /* DOPISUJE do s->item_count najwyzej max_new pozycji z buf (RSS <item>
  * albo Atom <entry>). buf jest modyfikowany: koniec kazdego elementu
  * dostaje NUL w miejscu, zeby wyszukiwanie title/link nie wyszlo poza
- * niego (bez kopiowania, patrz komentarz na gorze pliku). */
+ * niego (bez kopiowania, patrz komentarz na gorze pliku). Wpis bez
+ * <title> (Mastodon) dostaje tytul z PostTitle; powtorzony link jest
+ * pomijany. */
 static void
 ParseFeed(Source *s, char *buf, int max_new)
 {
@@ -524,6 +587,7 @@ ParseFeed(Source *s, char *buf, int max_new)
     snprintf(close_tag, sizeof(close_tag), "</%s>", tag);
 
     while (s->item_count < MAX_ITEMS && added < max_new) {
+        int i = s->item_count;
         char *start = strstr(cursor, open_tag);
         char *end;
 
@@ -534,15 +598,17 @@ ParseFeed(Source *s, char *buf, int max_new)
         if (!end)
             break;
         *end = '\0';
-
-        if (ExtractTagContent(start, "title", s->titles[s->item_count], TITLE_LEN) == 0 &&
-            ExtractLink(start, s->links[s->item_count], LINK_LEN) == 0) {
-            ExtractDescription(start, s->descs[s->item_count], DESC_LEN);
-            s->item_count++;
-            added++;
-        }
-
         cursor = end + strlen(close_tag);
+
+        if (ExtractLink(start, s->links[i], LINK_LEN) != 0 || HasLink(s, s->links[i]))
+            continue;
+        ExtractDescription(start, s->descs[i], DESC_LEN);
+        if (ExtractTagContent(start, "title", s->titles[i], TITLE_LEN) != 0)
+            PostTitle(s->links[i], s->descs[i], s->titles[i], TITLE_LEN);
+        if (s->titles[i][0] == '\0')
+            continue;
+        s->item_count++;
+        added++;
     }
 }
 
