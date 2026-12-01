@@ -4,6 +4,7 @@
 #include <X11/keysym.h>
 #include <X11/Xutil.h>
 #include <X11/Xatom.h>
+#include <X11/cursorfont.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -91,6 +92,9 @@ struct UiCtx {
     int mouse_blocked; /* patrz ui_set_mouse_blocked */
 
     void *focused;     /* wskaznik buf aktywnego ui_textbox, NULL = brak fokusu */
+    Cursor text_cursor;  /* I-beam nad ui_textbox; XFreeCursor w ui_destroy */
+    int want_text_cursor; /* ustawiane w klatce przez textbox_impl */
+    int text_cursor_on;   /* co jest teraz zdefiniowane na oknie */
     KeySym key_sym;
     char key_utf8[16];
     int key_utf8_len;
@@ -532,6 +536,7 @@ UiCtx *ui_init(Display *dpy, Window win, GC gc, const char *fontname, int w, int
     }
 
     ui_resize(ctx, w, h);
+    ctx->text_cursor = XCreateFontCursor(dpy, XC_xterm);
 
     return ctx;
 }
@@ -544,6 +549,7 @@ void ui_destroy(UiCtx *ctx) {
     if (ctx->font_regular) XFreeFont(ctx->dpy, ctx->font_regular);
     if (ctx->backbuf) XFreePixmap(ctx->dpy, ctx->backbuf);
     if (ctx->icon_bm) XFreePixmap(ctx->dpy, ctx->icon_bm);
+    if (ctx->text_cursor) XFreeCursor(ctx->dpy, ctx->text_cursor);
     if (ctx->xic) XDestroyIC(ctx->xic);
     if (ctx->xim) XCloseIM(ctx->xim);
     free(ctx);
@@ -640,6 +646,7 @@ void ui_feed_event(UiCtx *ctx, XEvent *ev) {
 
 void ui_begin_frame(UiCtx *ctx) {
     ctx->font = ctx->font_regular; /* zapomniany ui_set_bold nie przechodzi na kolejna klatke */
+    ctx->want_text_cursor = 0;
     XSetForeground(ctx->dpy, ctx->gc, ctx->bg.pixel);
     XFillRectangle(ctx->dpy, ctx->backbuf, ctx->gc, 0, 0, ctx->buf_w, ctx->buf_h);
 }
@@ -652,6 +659,11 @@ void ui_set_window_frame(UiCtx *ctx, int on) {
 
 void ui_end_frame(UiCtx *ctx) {
     draw_window_frame(ctx);
+    /* XDefineCursor tylko przy zmianie; None = kursor dziedziczony po rodzicu */
+    if (ctx->want_text_cursor != ctx->text_cursor_on) {
+        XDefineCursor(ctx->dpy, ctx->win, ctx->want_text_cursor ? ctx->text_cursor : None);
+        ctx->text_cursor_on = ctx->want_text_cursor;
+    }
     XCopyArea(ctx->dpy, ctx->backbuf, ctx->win, ctx->gc, 0, 0, ctx->buf_w, ctx->buf_h, 0, 0);
     XFlush(ctx->dpy);
     ctx->mouse_clicked = 0;
@@ -1635,6 +1647,7 @@ static int utf8_prev_len(const char *buf, int cursor) {
 static int textbox_impl(UiCtx *ctx, UiRect r, char *buf, int buf_cap, int *cursor, int digits_only) {
     int hover = point_in_rect(ctx, r);
 
+    if (hover && !ctx->mouse_blocked) ctx->want_text_cursor = 1;
     if (ctx->mouse_clicked && !ctx->mouse_blocked) {
         if (hover) ctx->focused = buf;
         else if (ctx->focused == buf) ctx->focused = NULL;
