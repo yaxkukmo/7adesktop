@@ -75,7 +75,8 @@ struct UiCtx {
     /* tlo boxow informacyjnych (log/status) - zasob boxInfoBackground,
      * domyslnie = boxBackground */
     XColor box_info_bg;
-    /* kropka ui_selection_mark - zasob markForeground, domyslnie czerwona
+    /* kropka ui_selection_mark i kwadracik zaznaczonego ui_checkbox -
+     * zasob markForeground, domyslnie czerwona
      * (accent bywa zblizony do tla i kropka znikala) */
     XColor mark_fg;
 
@@ -1384,17 +1385,17 @@ int ui_checkbox(UiCtx *ctx, UiRect r, const char *label, int *state) {
     if (box_size < 4) box_size = r.h;
     UiRect box = { r.x, r.y + (r.h - box_size) / 2, box_size, box_size };
 
-    const XColor *fill = *state ? &ctx->accent : &ctx->bg;
-
-    ui_fill_round_rect(ctx, box, fill);
+    /* tlo kwadratu zawsze bg, jak ui_selection_mark - zaznaczenie widac
+     * tylko po kwadraciku mark_fg */
+    ui_fill_round_rect(ctx, box, &ctx->bg);
     ui_draw_bevel(ctx, box, 1, &ctx->line_fg, 1);
-    ui_draw_inner_bevel(ctx, box, 1, &ctx->line_fg, fill, 1);
+    ui_draw_inner_bevel(ctx, box, 1, &ctx->line_fg, &ctx->bg, 1);
 
     if (*state) {
         int inset = box_size / 4;
         if (inset < 1) inset = 1;
         UiRect mark = { box.x + inset, box.y + inset, box.w - 2 * inset, box.h - 2 * inset };
-        ui_fill_round_rect(ctx, mark, &ctx->fg);
+        ui_fill_round_rect(ctx, mark, &ctx->mark_fg);
     }
 
     int label_x = box.x + box.w + 6;
