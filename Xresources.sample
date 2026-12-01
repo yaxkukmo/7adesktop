@@ -461,7 +461,7 @@
 !   globalnym iconForeground.
 !7aBiff.file:                     /var/mail/user
 !7aBiff.update:                   30
-!7aBiff.clickCommand:             xterm -e mutt
+!7aBiff.clickCommand:             urxvtc -name Mail -e mutt
 !7aBiff.newMailCommand:           ~/bin/newmail.sh
 !7aBiff.fullPixmap:               /home/user/.config/pixmaps/mail-full
 !7aBiff.fullPixmapMask:           /home/user/.config/pixmaps/mail-full-mask

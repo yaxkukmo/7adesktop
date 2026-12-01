@@ -6,7 +6,8 @@
  *  - zamiast XBell i opuszczania flagi klikiem - dwie komendy z zasobow X
  *    (fork + execl("/bin/sh","sh","-c",...), fire-and-forget jak w
  *    utils/7aexit.c):
- *      7aBiff.clickCommand    - przycisk "Open" (np. "xterm -e mutt"),
+ *      7aBiff.clickCommand    - przycisk "Open" (domyslnie
+ *                               "urxvtc -name Mail -e mutt"),
  *      7aBiff.newMailCommand  - gdy flaga nowej poczty sie podnosi albo
  *                               przy podniesionej przybywa wiadomosci;
  *                               liczba trafia do skryptu jako $1, wiec
@@ -121,7 +122,8 @@ load_config(Display *dpy, Config *cfg)
     ui_resource_string(dpy, "7aBiff.file", "7aBiff.File",
                        cfg->path, sizeof(cfg->path), dflt);
     ui_resource_string(dpy, "7aBiff.clickCommand", "7aBiff.ClickCommand",
-                       cfg->click_cmd, sizeof(cfg->click_cmd), "");
+                       cfg->click_cmd, sizeof(cfg->click_cmd),
+                       "urxvtc -name Mail -e mutt");
     ui_resource_string(dpy, "7aBiff.newMailCommand", "7aBiff.NewMailCommand",
                        cfg->newmail_cmd, sizeof(cfg->newmail_cmd), "");
     ui_resource_string(dpy, "7aBiff.update", "7aBiff.Update",
