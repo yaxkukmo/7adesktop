@@ -362,21 +362,18 @@ RenderForecastOffset(int offset)
     g_offset = offset;
 
     if (offset == 0) {
-        char daytime[16];
-
-        snprintf(g_line_text[0], sizeof(g_line_text[0]), "Temperature: %.1f C", g_now_temp);
-        snprintf(g_line_text[1], sizeof(g_line_text[1]), "Wind: %.1f km/h %s",
+        snprintf(g_line_text[0], sizeof(g_line_text[0]), "%.1f C", g_now_temp);
+        snprintf(g_line_text[1], sizeof(g_line_text[1]), "%.1f km/h %s",
                  g_now_wind_speed, DegreesToCompass(g_now_wind_dir));
-        snprintf(g_line_text[2], sizeof(g_line_text[2]), "Cloud cover: %d%%", (int) g_now_cloud_cover);
+        snprintf(g_line_text[2], sizeof(g_line_text[2]), "%d%%", (int) g_now_cloud_cover);
         if (g_now_precip_percent >= 0)
-            snprintf(g_line_text[3], sizeof(g_line_text[3]), "Precipitation: %d%%", g_now_precip_percent);
+            snprintf(g_line_text[3], sizeof(g_line_text[3]), "%d%%", g_now_precip_percent);
         else
-            snprintf(g_line_text[3], sizeof(g_line_text[3]), "Precipitation: ?");
+            snprintf(g_line_text[3], sizeof(g_line_text[3]), "?");
 
         g_wind_dir = g_now_wind_dir;
 
-        FormatDayTime(g_now_time, daytime, sizeof(daytime));
-        snprintf(g_header_text, sizeof(g_header_text), "now (%s)", daytime);
+        snprintf(g_header_text, sizeof(g_header_text), "now");
     } else {
         double temp = GetDoubleAtIndex(g_temp_arr, idx);
         double wind_speed = GetDoubleAtIndex(g_wind_arr, idx);
@@ -386,14 +383,14 @@ RenderForecastOffset(int offset)
         char time_str[32];
         char daytime[16];
 
-        snprintf(g_line_text[0], sizeof(g_line_text[0]), "Temperature: %.1f C", temp);
-        snprintf(g_line_text[1], sizeof(g_line_text[1]), "Wind: %.1f km/h %s",
+        snprintf(g_line_text[0], sizeof(g_line_text[0]), "%.1f C", temp);
+        snprintf(g_line_text[1], sizeof(g_line_text[1]), "%.1f km/h %s",
                  wind_speed, DegreesToCompass(wind_dir));
-        snprintf(g_line_text[2], sizeof(g_line_text[2]), "Cloud cover: %d%%", (int) cloud_cover);
+        snprintf(g_line_text[2], sizeof(g_line_text[2]), "%d%%", (int) cloud_cover);
         if (precip_percent >= 0)
-            snprintf(g_line_text[3], sizeof(g_line_text[3]), "Precipitation: %d%%", precip_percent);
+            snprintf(g_line_text[3], sizeof(g_line_text[3]), "%d%%", precip_percent);
         else
-            snprintf(g_line_text[3], sizeof(g_line_text[3]), "Precipitation: ?");
+            snprintf(g_line_text[3], sizeof(g_line_text[3]), "?");
 
         g_wind_dir = wind_dir;
 
@@ -631,7 +628,7 @@ draw(UiCtx *ctx, int win_w, int win_h)
     ui_box_end(header);
     y += style.margin_t + ui_box_height(ctx, "header") + style.margin_b;
 
-    /* content: 4 stale wiersze - Temperature/Wind/Cloud cover/Precipitation,
+    /* content: 4 stale wiersze: temperatura/wiatr/zachmurzenie/opady (same wartosci),
      * kazdy z wlasna ikonka po lewej (patrz Draw*Icon powyzej). */
     UiBox *content = ui_box_begin(ctx, "content", 0, y - style.margin_t, win_w, &style);
     for (i = 0; i < 4; i++) {
@@ -646,7 +643,7 @@ draw(UiCtx *ctx, int win_w, int win_h)
         case 2: DrawCloudIcon(ctx, icon_r, icon_fg); break;
         case 3: DrawRainIcon(ctx, icon_r, icon_fg); break;
         }
-        ui_label_kv(ctx, text_r, g_line_text[i]);
+        ui_label(ctx, text_r, g_line_text[i]);
     }
     ui_box_end(content);
 
