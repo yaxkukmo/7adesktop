@@ -592,7 +592,10 @@ int ui_window_margin(UiCtx *ctx) { return ctx->window_margin; }
 int ui_box_padding(UiCtx *ctx) { return ctx->box_padding; }
 
 void ui_feed_event(UiCtx *ctx, XEvent *ev) {
-    if (ev->type == KeyPress && !ctx->xim_tried) {
+    /* XIM dopiero przy pierwszym klawiszu do aktywnego ui_textbox: lokalna
+     * metoda wejscia wczytuje tablice Compose locale (~1-1.5 MB sterty na
+     * cale zycie procesu), a bez pola tekstowego wystarcza XLookupString */
+    if (ev->type == KeyPress && ctx->focused && !ctx->xim_tried) {
         ctx->xim_tried = 1;
         if (!setlocale(LC_CTYPE, ""))
             setlocale(LC_CTYPE, "UTF-8");
