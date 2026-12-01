@@ -437,14 +437,6 @@
 ! PCM/Speaker), na OpenBSD przedrostek dla sndioctl (domyslnie output,
 ! czyli output.level/output.mute).
 !7aVol.control:                   Master
-!
-! Ikony wierszy glosnosc/balans/mikrofon: plik .svg (wektor w stylu IRIX, ten
-! sam podzbior co w 7acenter), "~/" dozwolone, rysunek skalowany na box
-! ikony; wyciszenie = ukosna kreska; pusty albo blad wczytania = wbudowana
-! ikonka Material Design
-!7aVol.soundIcon:                 ~/.fvwm/icons/scalable/sound.svg
-!7aVol.balanceIcon:               ~/.fvwm/icons/scalable/balance.svg
-!7aVol.micIcon:                   ~/.fvwm/icons/scalable/mic.svg
 
 ! -----------------------------------------------------------------------
 ! 7abiff (per-apka) - odpowiednik xbiff dla skrzynki mbox

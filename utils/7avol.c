@@ -2,12 +2,13 @@
  * 7avol.c - mikser dzwieku (glosnosc, balans, mikrofon), odpowiednik
  * xmixer.
  *
- * Nowa apka (nie port Xt/Xaw). Wiersze bez boxa, w kazdym ikonka w
- * kwadratowym boxie ROW_H i poziomy suwak (klik/przeciaganie ustawia
+ * Nowa apka (nie port Xt/Xaw). Wiersze bez boxa i bez ikon, uklad jak
+ * paski w 7asensors.c: klucz boldem w kolumnie kluczy, za nim poziomy
+ * suwak z wartoscia wypisana na torze (klik/przeciaganie ustawia
  * wartosc):
- *   - glosnik: glosnosc glowna (klik w ikonke = mute/unmute),
- *   - waga: balans L/P (srodek = rowno; klik w ikonke = wysrodkowanie),
- *   - mikrofon: czulosc wejscia (klik w ikonke = mute/unmute wejscia).
+ *   - VOL: glosnosc glowna (klik w klucz = mute/unmute),
+ *   - BAL: balans L/P (srodek = rowno; klik w klucz = wysrodkowanie),
+ *   - MIC: czulosc wejscia (klik w klucz = mute/unmute wejscia).
  * Wiersze balansu/mikrofonu tylko, gdy mikser je ma - okno zmienia
  * wysokosc, gdy liczba wierszy sie zmienia. Bez suwakow programow
  * (sndiod "app/NAZWA.level") - celowo usuniete.
@@ -17,17 +18,8 @@
  * trojkat ostrzem w dol w kolorze tla z obwodka w kolorze tekstu)
  * narysowane w samej apce prymitywami ui_fill_round_rect/ui_fill_triangle/
  * ui_draw_polyline + ui_mouse_state (wzorem kciuka scrollbara w
- * 7acenter.c) - bez nowego widgetu w ui.h.
- *
- * Ikony to Material Symbols Google (Outlined, wght 400, licencja Apache
- * 2.0): volume_up/volume_off, balance, mic/mic_off - 1-bitowe XBM w
- * utils/icons/, ten sam przepis konwersji co w naglowku utils/7atube.c
- * (24px SVG -> rsvg-convert, prog alfa 50%, przyciecie do obrysu),
- * rysowane ui_draw_bitmap. Zasoby 7aVol.soundIcon/balanceIcon/micIcon
- * (plik .svg, "~/" dozwolone) zastepuja je ikonami wektorowymi w stylu
- * IRIX (vicon.c, jak w 7aexit.c), skalowanymi tak, by sam rysunek wypelnil
- * box ikony minus ICON_PAD; wyciszenie = ukosna kreska przez ikone .svg;
- * pusty zasob albo blad wczytania = ikonka XBM.
+ * 7acenter.c) - bez nowego widgetu w ui.h. Jedyna ikona to ikona okna
+ * (volume_up_48.xbm, Material Symbols, Apache 2.0).
  *
  * Apka sama nie rozmawia z dzwiekiem (bez libsndio/libasound - zero
  * nowych zaleznosci linkowania), tylko woła mikser z systemu bazowego:
@@ -74,23 +66,15 @@
 #include <X11/Xutil.h>
 #include <X11/keysym.h>
 #include "../ui.h"
-#include "../vicon.h"
 #include "icons/volume_up_48.xbm"
-#include "icons/volume_up.xbm"
-#include "icons/volume_off.xbm"
-#include "icons/balance.xbm"
-#include "icons/mic.xbm"
-#include "icons/mic_off.xbm"
 
 #define STEP_PCT        5
 #define POLL_MS         2000
 #define DRAG_APPLY_MS   80
-#define ICON_PAD        3      /* odstep ikony .svg od ramki boxa */
-#define ROW_H           40     /* bok boxa ikony = wysokosc wiersza */
-#define TRACK_H         20     /* = wysokosc paskow ui_meter w 7asensors.c */
+#define ROW_H           20     /* = wysokosc paskow ui_meter w 7asensors.c */
 #define KNOB_R          7
 #define V_MARGIN        6
-#define ROW_GAP         6
+#define ROW_GAP         4      /* jak w 7asensors.c */
 #define WIN_W           220
 
 #ifdef __OpenBSD__
@@ -128,7 +112,7 @@ static long g_last_apply_ms;
  * ButtonPress (Button1) nad g_slider_r[id] w main(), konczy draw(), gdy
  * LPM juz nie jest wcisniety. Prostokaty z OSTATNIEJ narysowanej klatki
  * (jak g_*_list_r w 7askm.c); w = 0 dla ukrytych wierszy. g_row_r to
- * caly wiersz (etykieta + suwak). */
+ * caly wiersz (klucz + suwak). */
 static int    g_drag;
 static UiRect g_row_r[MAX_SLIDERS];
 static UiRect g_slider_r[MAX_SLIDERS];
@@ -137,15 +121,7 @@ static UiRect g_slider_r[MAX_SLIDERS];
  * zwolnienie przez XCloseDisplay(), jak kolory statusu w 7aping.c. */
 static XColor g_col_muted;
 
-/* Ikony .svg (wiersze S_OUT/S_BAL/S_IN) z zasobow, wczytywane po ui_init
- * w LoadVicons; wlasciciel: main (vicon_free przed ui_destroy). g_dpy
- * tylko dla LoadVicons. */
-#define N_VICONS        3
-#define VEC_PAD         ICON_PAD /* swiatlo jak wokol ikon XBM */
-static Display *g_dpy;
-static Vicon    g_vicons[N_VICONS];
-static int      g_has_vicon[N_VICONS];
-static int      g_vbox[N_VICONS][4]; /* obrys rysunku x0,y0,x1,y1 (VICON_UNIT) */
+static const char *g_keys[MAX_SLIDERS] = { "VOL:", "BAL:", "MIC:" };
 
 /* ------------------------------------------------------------------ */
 /* Pomocnicze                                                          */
@@ -517,20 +493,23 @@ RowAt(int x, int y)
     return -1;
 }
 
-/* Tor suwaka (TRACK_H, przy dolnej krawedzi r - nad nim etykieta z
- * DrawRow, dol rowno z boxem ikony) wygladajacy jak pasek
- * ui_meter (7asensors.c): odcinek od pozycji from (0..1; 0 = sam
- * poczatek toru) do galki kolorem col, reszta kolorem nieaktywnym,
- * obrys jak ui_meter (ui_draw_bevel + ui_draw_inner_bevel); galka = trojkat ostrzem w dol w kolorze tla z obwodka
- * 1 px w kolorze tekstu. Bez miksera - sam pusty tor, bez galki. */
+/* Tor suwaka (caly r) wygladajacy jak pasek ui_meter (7asensors.c):
+ * odcinek od pozycji from (0..1; 0 = sam poczatek toru) do galki
+ * kolorem col, reszta kolorem nieaktywnym, obrys jak ui_meter
+ * (ui_draw_bevel + ui_draw_inner_bevel); wartosc value na torze od lewej
+ * (jak DrawBarValue w 7asensors.c), pod galka; galka = trojkat ostrzem
+ * w dol w kolorze tla z obwodka 1 px w kolorze tekstu. Bez miksera -
+ * pusty tor z wartoscia "-", bez galki. */
 static void
-DrawSlider(UiCtx *ctx, UiRect r, double frac, double from, const XColor *col)
+DrawSlider(UiCtx *ctx, UiRect r, double frac, double from, const XColor *col,
+           const char *value)
 {
     int span = r.w - 2 * KNOB_R;
     int kx = r.x + KNOB_R + (span > 0 ? (int)(span * frac + 0.5) : 0);
     int fx = from > 0 ? r.x + KNOB_R + (span > 0 ? (int)(span * from + 0.5) : 0) : r.x;
-    int cy = r.y + r.h - TRACK_H / 2;
-    UiRect track = { r.x, r.y + r.h - TRACK_H, r.w, TRACK_H };
+    int cy = r.y + r.h / 2;
+    int pad = ui_box_padding(ctx);
+    UiRect track = r;
     UiRect fill = track;
     XPoint knob[3];
 
@@ -544,6 +523,7 @@ DrawSlider(UiCtx *ctx, UiRect r, double frac, double from, const XColor *col)
     ui_draw_bevel(ctx, track, 1, ui_theme_line_fg(ctx), 1);
     ui_draw_inner_bevel(ctx, track, 1, ui_theme_line_fg(ctx),
                         ui_theme_bar_inactive_bg(ctx), 1);
+    ui_label(ctx, (UiRect){ r.x + pad, r.y, r.w - 2 * pad, r.h }, value);
     if (!g_mx.ok)
         return;
     knob[0] = (XPoint){ (short)(kx - KNOB_R), (short)(cy - KNOB_R) };
@@ -554,184 +534,63 @@ DrawSlider(UiCtx *ctx, UiRect r, double frac, double from, const XColor *col)
     ui_draw_polyline(ctx, knob, 3, 1, ui_theme_fg(ctx));
 }
 
-/* Obrys wszystkich punktow ikony .svg - viewBox ikon IRIX bywa duzo
- * szerszy niz sam rysunek, a skalujemy do rysunku (jak w 7aexit.c). */
-static void
-ViconBbox(const Vicon *v, int bb[4])
+/* Szerokosc kolumny kluczy: najszerszy klucz boldem + padding (jak
+ * DrawBarKey w 7asensors.c). */
+static int
+KeyWidth(UiCtx *ctx)
 {
-    int i;
+    int id, w, key_w = 0;
 
-    bb[0] = bb[1] = VICON_UNIT;
-    bb[2] = bb[3] = 0;
-    for (i = 0; i < v->npts; i++) {
-        int x = v->pts[2 * i], y = v->pts[2 * i + 1];
-
-        if (x < bb[0]) bb[0] = x;
-        if (y < bb[1]) bb[1] = y;
-        if (x > bb[2]) bb[2] = x;
-        if (y > bb[3]) bb[3] = y;
+    for (id = 0; id < MAX_SLIDERS; id++) {
+        w = ui_bold_text_width(ctx, g_keys[id]);
+        if (w > key_w)
+            key_w = w;
     }
-    if (bb[2] <= bb[0] || bb[3] <= bb[1]) { /* pusta/zdegenerowana */
-        bb[0] = bb[1] = 0;
-        bb[2] = bb[3] = VICON_UNIT;
-    }
+    return key_w + ui_box_padding(ctx);
 }
 
-/* "~/x" -> "$HOME/x" - tylko prefiks "~/" (jak ExpandHome w 7agroff.c) */
+/* Wartosc na torze suwaka. Balans: L/R = strona, w ktora przesuniety
+ * (ujemny = cichszy prawy = w lewo). Bez miksera "-" zamiast liczby. */
 static void
-ExpandHome(const char *in, char *out, size_t outsz)
+FormatValue(int id, char *buf, size_t sz)
 {
-    const char *home = getenv("HOME");
-
-    if (in[0] == '~' && in[1] == '/' && home)
-        snprintf(out, outsz, "%s%s", home, in + 1);
-    else
-        snprintf(out, outsz, "%s", in);
-}
-
-/* Ikony .svg z zasobow 7aVol.soundIcon/balanceIcon/micIcon; polprzezroczyste
- * wypelnienia mieszane z tlem boxa ikony (boxBackground). */
-static void
-LoadVicons(UiCtx *ctx)
-{
-    static const char *res[N_VICONS][2] = {
-        { "7aVol.soundIcon",   "7aVol.SoundIcon" },
-        { "7aVol.balanceIcon", "7aVol.BalanceIcon" },
-        { "7aVol.micIcon",     "7aVol.MicIcon" }
-    };
-    char raw[1024], path[1024];
-    int i;
-
-    for (i = 0; i < N_VICONS; i++) {
-        ui_resource_string(g_dpy, res[i][0], res[i][1], raw, sizeof(raw), "");
-        if (!raw[0])
-            continue;
-        ExpandHome(raw, path, sizeof(path));
-        g_has_vicon[i] = vicon_load(g_dpy, path, ui_theme_box_bg(ctx), &g_vicons[i]);
-        if (g_has_vicon[i])
-            ViconBbox(&g_vicons[i], g_vbox[i]);
-        else
-            fprintf(stderr, "7avol: nie mozna wczytac ikony %s\n", path);
-    }
-}
-
-/* Rysunek .svg wpisany w r minus VEC_PAD (z zachowaniem proporcji,
- * wysrodkowany): vicon_draw mapuje caly viewBox na kwadrat side x side,
- * wiec kwadrat jest wiekszy niz r i przesuniety tak, by obrys rysunku
- * trafil na srodek. Przy off - ukosna kreska przez ikone (ikony .svg nie
- * maja wariantu "wyciszone"). */
-static void
-DrawVicon(UiCtx *ctx, UiRect r, int i, int off)
-{
-    const int *bb = g_vbox[i];
-    int aw = r.w - 2 * VEC_PAD, ah = r.h - 2 * VEC_PAD;
-    long bw = bb[2] - bb[0], bh = bb[3] - bb[1];
-    long side;
-    int cx, cy;
-
-    if (aw <= 0 || ah <= 0)
-        return;
-    side = (long)aw * VICON_UNIT / bw;
-    if ((long)ah * VICON_UNIT / bh < side)
-        side = (long)ah * VICON_UNIT / bh;
-    cx = r.x + r.w / 2 - (int)(side * (bb[0] + bb[2]) / 2 / VICON_UNIT);
-    cy = r.y + r.h / 2 - (int)(side * (bb[1] + bb[3]) / 2 / VICON_UNIT);
-    vicon_draw(ctx, &g_vicons[i], (UiRect){ cx, cy, (int)side, (int)side });
-    if (off) {
-        XPoint slash[2] = {
-            { (short)(r.x + VEC_PAD), (short)(r.y + VEC_PAD) },
-            { (short)(r.x + r.w - 1 - VEC_PAD), (short)(r.y + r.h - 1 - VEC_PAD) }
-        };
-
-        ui_draw_polyline(ctx, slash, 2, 0, ui_theme_fg(ctx));
-    }
-}
-
-/* Ikonka w kwadratowym boxie ROW_H (tlo boxBackground, obrys jak boxy
- * - ui_draw_bevel) - jedyne boxy w oknie. Ikona .svg z zasobu (i =
- * S_OUT/S_BAL/S_IN), a bez niej bitmapa XBM bits. */
-static void
-DrawIcon(UiCtx *ctx, UiRect r, int i, int off,
-         int w, int h, const unsigned char *bits)
-{
-    ui_fill_round_rect(ctx, r, ui_theme_box_bg(ctx));
-    ui_draw_bevel(ctx, r, 1, ui_theme_line_fg(ctx), 1);
-    if (g_has_vicon[i]) {
-        DrawVicon(ctx, r, i, off);
-        return;
-    }
-    ui_draw_bitmap(ctx, r.x + (r.w - w) / 2, r.y + (r.h - h) / 2, w, h,
-                   bits, ui_theme_icon_fg(ctx));
-}
-
-/* Etykieta wiersza: ikonka w kwadracie ROW_H przy lewej krawedzi. */
-static void
-DrawLabel(UiCtx *ctx, UiRect ir, int id)
-{
-    int off;
-
-    switch (id) {
-    case S_OUT:
-        off = g_mx.out_mute || !g_mx.ok;
-        if (off)
-            DrawIcon(ctx, ir, id, off, volume_off_width, volume_off_height, volume_off_bits);
-        else
-            DrawIcon(ctx, ir, id, off, volume_up_width, volume_up_height, volume_up_bits);
-        break;
-    case S_BAL:
-        DrawIcon(ctx, ir, id, 0, balance_width, balance_height, balance_bits);
-        break;
-    default:
-        off = g_mx.in_mute || !g_mx.ok;
-        if (off)
-            DrawIcon(ctx, ir, id, off, mic_off_width, mic_off_height, mic_off_bits);
-        else
-            DrawIcon(ctx, ir, id, off, mic_width, mic_height, mic_bits);
-        break;
-    }
-}
-
-/* "Nazwa: wartosc" do etykiety nad suwakiem. Balans: L/R = strona,
- * w ktora przesuniety (ujemny = cichszy prawy = w lewo). Bez miksera
- * "-" zamiast liczby. */
-static void
-FormatLabel(int id, char *buf, size_t sz)
-{
-    static const char *names[MAX_SLIDERS] = { "Volume", "Balance", "Microphone" };
     int v = *SliderVal(id);
     int muted = (id == S_OUT && g_mx.out_mute) || (id == S_IN && g_mx.in_mute);
 
     if (!g_mx.ok)
-        snprintf(buf, sz, "%s: -", names[id]);
+        snprintf(buf, sz, "-");
     else if (id == S_BAL && v != 0)
-        snprintf(buf, sz, "%s: %c %d%%", names[id], v < 0 ? 'L' : 'R', v < 0 ? -v : v);
+        snprintf(buf, sz, "%c %d%%", v < 0 ? 'L' : 'R', v < 0 ? -v : v);
     else if (id == S_BAL)
-        snprintf(buf, sz, "%s: center", names[id]);
+        snprintf(buf, sz, "center");
     else
-        snprintf(buf, sz, "%s: %d%%%s", names[id], v, muted ? " (muted)" : "");
+        snprintf(buf, sz, "%d%%%s", v, muted ? " (muted)" : "");
 }
 
-/* Etykieta "Nazwa: wartosc" nad suwakiem (pas nad torem) + suwak. */
+/* Klucz boldem w kolumnie kluczy (key_r) + suwak z wartoscia na torze. */
 static void
-DrawRow(UiCtx *ctx, int id)
+DrawRow(UiCtx *ctx, UiRect key_r, int id)
 {
     const XColor *act = ui_theme_bar_active_bg(ctx);
     UiRect sr = g_slider_r[id];
-    char text[48];
+    char text[32];
+    int was;
 
-    FormatLabel(id, text, sizeof(text));
-    ui_label_kv(ctx, (UiRect){ sr.x, sr.y, sr.w, sr.h - TRACK_H }, text);
+    was = ui_set_bold(ctx, 1);
+    ui_label(ctx, key_r, g_keys[id]);
+    ui_set_bold(ctx, was);
+    FormatValue(id, text, sizeof(text));
     switch (id) {
     case S_OUT:
-        DrawSlider(ctx, g_slider_r[id], g_mx.out / 100.0, 0,
-                   g_mx.out_mute ? &g_col_muted : act);
+        DrawSlider(ctx, sr, g_mx.out / 100.0, 0,
+                   g_mx.out_mute ? &g_col_muted : act, text);
         break;
     case S_BAL:
-        DrawSlider(ctx, g_slider_r[id], (g_mx.bal + 100) / 200.0, 0.5, act);
+        DrawSlider(ctx, sr, (g_mx.bal + 100) / 200.0, 0.5, act, text);
         break;
     default:
-        DrawSlider(ctx, g_slider_r[id], g_mx.in / 100.0, 0,
-                   g_mx.in_mute ? &g_col_muted : act);
+        DrawSlider(ctx, sr, g_mx.in / 100.0, 0,
+                   g_mx.in_mute ? &g_col_muted : act, text);
         break;
     }
 }
@@ -760,13 +619,14 @@ static void
 draw(UiCtx *ctx, int win_w)
 {
     int m = ui_window_margin(ctx);
+    int inset = 1 + ui_box_padding(ctx), key_w = KeyWidth(ctx);
     int id, y = V_MARGIN;
 
     UpdateDrag(ctx);
 
     memset(g_row_r, 0, sizeof(g_row_r));
     memset(g_slider_r, 0, sizeof(g_slider_r));
-    /* bez boxa wokol wierszy - w boxach tylko ikonki (DrawLabel) */
+    /* bez boxa wokol wierszy, uklad kolumn jak w 7asensors.c */
     for (id = 0; id < MAX_SLIDERS; id++) {
         UiRect row;
 
@@ -775,10 +635,9 @@ draw(UiCtx *ctx, int win_w)
         row = (UiRect){ m, y, win_w - 2 * m, ROW_H };
         y += ROW_H + ROW_GAP;
         g_row_r[id]    = row;
-        g_slider_r[id] = (UiRect){ row.x + ROW_H + ROW_GAP, row.y,
-                                   row.w - ROW_H - ROW_GAP, row.h };
-        DrawLabel(ctx, (UiRect){ row.x, row.y, ROW_H, ROW_H }, id);
-        DrawRow(ctx, id);
+        g_slider_r[id] = (UiRect){ row.x + inset + key_w, row.y,
+                                   row.w - inset - key_w, row.h };
+        DrawRow(ctx, (UiRect){ row.x + inset, row.y, key_w, row.h }, id);
     }
 }
 
@@ -787,7 +646,7 @@ draw(UiCtx *ctx, int win_w)
 /* ------------------------------------------------------------------ */
 
 /* V_MARGIN + wiersze z odstepami + V_MARGIN; dla jednego wiersza
- * 6+40+6 = 52 */
+ * 6+20+6 = 32 */
 static int
 WinHeight(int rows)
 {
@@ -814,7 +673,7 @@ SetHeightHints(Display *dpy, Window win, int h)
     XFree(sh);
 }
 
-/* Klik LPM: nad suwakiem zaczyna przeciaganie, nad etykieta - mute
+/* Klik LPM: nad suwakiem zaczyna przeciaganie, nad kluczem - mute
  * (glosnik/mikrofon) albo wysrodkowanie balansu. */
 static void
 HandlePress(int x, int y)
@@ -961,8 +820,6 @@ main(int argc, char **argv)
     }
     ui_set_window_icon(ctx, volume_up_48_width, volume_up_48_height, volume_up_48_bits);
     ui_color(ctx, "#888888", &g_col_muted);
-    g_dpy = dpy;
-    LoadVicons(ctx);
 
     /* Dwie klatki przed petla - cache wysokosci boxa, patrz 7aping.c. */
     ui_begin_frame(ctx);
@@ -1078,8 +935,6 @@ main(int argc, char **argv)
         }
     }
 
-    for (i = 0; i < N_VICONS; i++)
-        vicon_free(dpy, &g_vicons[i]);
     ui_destroy(ctx);
     XFreeGC(dpy, gc);
     XCloseDisplay(dpy);
