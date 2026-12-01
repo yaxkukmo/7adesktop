@@ -66,6 +66,7 @@ typedef struct {
     char day_bg[64];     /* tlo zwyklego dnia - nazwa koloru X11 lub #rrggbb */
     char weekend_bg[64]; /* tlo soboty/niedzieli/swieta - jw. */
     char today_bg[64];   /* tlo dzisiejszego dnia - jw. */
+    char entry_bg[64];   /* tlo dnia z wpisem - jw. */
 } AppData;
 
 static AppData app_data;
@@ -432,7 +433,7 @@ draw(UiCtx *ctx, int win_w, int win_h)
         ui_color(ctx, app_data.day_bg, &day_bg);
         ui_color(ctx, app_data.today_bg, &today_bg);
         ui_color(ctx, "gray70", &select_bg);
-        ui_color(ctx, "darkgreen", &highlight_bg);
+        ui_color(ctx, app_data.entry_bg, &highlight_bg);
         ui_color(ctx, "orange", &select_highlight_bg);
         ui_color(ctx, app_data.weekend_bg, &weekend_bg);
         ui_color(ctx, "red", &weekend_fg);
@@ -679,6 +680,8 @@ main(int argc, char **argv)
                   app_data.weekend_bg, sizeof(app_data.weekend_bg), "gray95");
     ui_resource_string(dpy, "7aCal.todayBackground", "7aCal.TodayBackground",
                   app_data.today_bg, sizeof(app_data.today_bg), "red");
+    ui_resource_string(dpy, "7aCal.entryBackground", "7aCal.EntryBackground",
+                  app_data.entry_bg, sizeof(app_data.entry_bg), "darkgreen");
 
     if (geom_mask & WidthValue) win_w = (int) geom_w;
     if (geom_mask & HeightValue) win_h = (int) geom_h;

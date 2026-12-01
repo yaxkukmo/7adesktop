@@ -427,6 +427,7 @@
 !7aCal.dayBackground:      white
 !7aCal.weekendBackground:  gray95
 !7aCal.todayBackground:    red
+!7aCal.entryBackground:    darkgreen
 
 ! -----------------------------------------------------------------------
 ! 7avol (per-apka, w odroznieniu od globalnych wpisow wyzej)
