@@ -84,11 +84,12 @@
 #define BOX_MARGIN_TB 6
 #define BOX_GAP 2
 #define COL_GAP 6
-#define STATUS_ROWS 3
-#define SETTINGS_ROWS 5
+#define SCAN_ROWS 9               /* wiersze zakladki Scan: stan skanera + ustawienia */
+#define TAB_GAP 8                 /* odstep pionowy miedzy wierszami zakladek */
 #define CONVERT_ROWS 11
 #define LOG_ROWS 5
-#define METER_W 200               /* szerokosc paska postepu w linii statusu */
+#define RUN_GAP_B 8               /* dodatkowy odstep miedzy paskiem postepu a boxem logu */
+#define STATUS_MAX_W 300          /* maks. szerokosc statusu przed paskiem postepu */
 #define LOG_LEN 200
 #define LINE_LEN 512
 #define PATH_LEN 768
@@ -850,15 +851,22 @@ StartConvert(void)
 /* -------------------------------------------------------------------- */
 
 static int
-BoxHeightForRows(int n_rows)
+BoxHeightForRows(int n_rows, int gap)
 {
-    return n_rows * ROW_H + (n_rows - 1) * BOX_GAP + 2 * BOX_BORDER_W + 2 * BOX_PAD_TB;
+    return n_rows * ROW_H + (n_rows - 1) * gap + 2 * BOX_BORDER_W + 2 * BOX_PAD_TB;
 }
 
 static int
 BoxOuter(int n_rows)
 {
-    return BOX_MARGIN_TB + BoxHeightForRows(n_rows) + BOX_MARGIN_TB;
+    return BOX_MARGIN_TB + BoxHeightForRows(n_rows, BOX_GAP) + BOX_MARGIN_TB;
+}
+
+/* Boxy zakladek: bez ramki, wiersze rzadziej niz w boxie logu. */
+static int
+TabOuter(int n_rows)
+{
+    return BOX_MARGIN_TB + BoxHeightForRows(n_rows, TAB_GAP) + BOX_MARGIN_TB;
 }
 
 static int
@@ -1146,19 +1154,14 @@ ScannerText(char *conn, size_t cs, char *dev, size_t ds, char *hint, size_t hs)
         snprintf(hint, hs, "Ready to scan");
 }
 
-static int
-DrawStatusBox(UiCtx *ctx, const UiBoxStyle *style, const UiBoxStyle *open, int win_w)
+static void
+DrawScannerRows(UiCtx *ctx, UiBox *box)
 {
     char conn[128], dev[128], hint[CMD_LEN + 8], fix[CMD_LEN];
-    UiBox *box;
     UiRect row, rest, b;
     int bw = ui_button_width(ctx, "Fix");
 
     ScannerText(conn, sizeof(conn), dev, sizeof(dev), hint, sizeof(hint));
-    box = ui_box_begin(ctx, "status", 0, TAB_H, win_w, open);
-    DrawTopLine(ctx, style, win_w, TAB_H + style->margin_t);
-    DrawTabs(ctx, style, win_w);
-
     row = ui_box_next_rect(box, ROW_H);
     ui_label_ellipsis(ctx, LabeledRow(ctx, row, "Scanner:"), conn);
     row = ui_box_next_rect(box, ROW_H);
@@ -1172,18 +1175,14 @@ DrawStatusBox(UiCtx *ctx, const UiBoxStyle *style, const UiBoxStyle *open, int w
             RunFix();
     }
     ui_label_ellipsis(ctx, rest, hint);
-    ui_box_end(box);
-    return TAB_H + BoxOuter(STATUS_ROWS);
 }
 
-static int
-DrawSettingsBox(UiCtx *ctx, const UiBoxStyle *style, int win_w, int y)
+static void
+DrawSettingsRows(UiCtx *ctx, UiBox *box)
 {
-    UiBox *box;
-    UiRect row, rest, l, r;
+    UiRect row, r;
     int bw = ui_button_width(ctx, "Cancel");
 
-    box = ui_box_begin(ctx, "settings", 0, y, win_w, style);
     row = ui_box_next_rect(box, ROW_H);
     ui_textbox(ctx, LabeledRow(ctx, row, "Directory:"), g_dir, sizeof(g_dir), &g_dir_cur);
     row = ui_box_next_rect(box, ROW_H);
@@ -1197,17 +1196,30 @@ DrawSettingsBox(UiCtx *ctx, const UiBoxStyle *style, int win_w, int y)
     RadioRow(ctx, LabeledRow(ctx, row, "Resolution:"), res_labels, N_RES, &g_res);
 
     row = ui_box_next_rect(box, ROW_H);
-    rest = LabeledRow(ctx, row, "");
-    l = (UiRect) { rest.x, rest.y, rest.w - 2 * bw - 2 * COL_GAP, rest.h };
-    ui_checkbox(ctx, l, "Preview after scan", &g_preview);
-    r = (UiRect) { rest.x + rest.w - 2 * bw - COL_GAP, rest.y, bw, rest.h };
+    ui_checkbox(ctx, LabeledRow(ctx, row, ""), "Preview after scan", &g_preview);
+
+    /* Scan przy prawej krawedzi, Cancel na lewo od niego */
+    row = ui_box_next_rect(box, ROW_H);
+    r = (UiRect) { row.x + row.w - bw, row.y, bw, row.h };
     if (ui_button(ctx, r, "Scan"))
         StartScan();
-    r.x += bw + COL_GAP;
+    r.x -= bw + COL_GAP;
     if (g_job == JOB_SCAN && ui_button(ctx, r, "Cancel"))
         CancelJob();
+}
+
+/* Zakladka Scan: stan skanera i ustawienia w jednym boxie pod zakladkami. */
+static void
+DrawScanBox(UiCtx *ctx, const UiBoxStyle *style, const UiBoxStyle *open, int win_w)
+{
+    UiBox *box;
+
+    box = ui_box_begin(ctx, "scan", 0, TAB_H, win_w, open);
+    DrawTopLine(ctx, style, win_w, TAB_H + style->margin_t);
+    DrawTabs(ctx, style, win_w);
+    DrawScannerRows(ctx, box);
+    DrawSettingsRows(ctx, box);
     ui_box_end(box);
-    return y + BoxOuter(SETTINGS_ROWS);
 }
 
 static int
@@ -1254,7 +1266,7 @@ DrawConvertBox(UiCtx *ctx, const UiBoxStyle *style, const UiBoxStyle *open, int 
         row = ui_box_next_rect(box, ROW_H);
         if (i == 0)
             DrawHistogram(ctx, (UiRect) { row.x + row.w - hw, row.y, hw,
-                                          P_COUNT * ROW_H + (P_COUNT - 1) * BOX_GAP });
+                                          P_COUNT * ROW_H + (P_COUNT - 1) * TAB_GAP });
         row.w -= hw + COL_GAP;
         SliderRow(ctx, row, &g_params[i]);
     }
@@ -1280,36 +1292,41 @@ DrawConvertBox(UiCtx *ctx, const UiBoxStyle *style, const UiBoxStyle *open, int 
     if (g_job == JOB_CONVERT && ui_button(ctx, r, "Cancel"))
         CancelJob();
     ui_box_end(box);
-    return TAB_H + BoxOuter(CONVERT_ROWS);
+    return TAB_H + TabOuter(CONVERT_ROWS);
 }
 
 /* Wysokosc linii pasek postepu + status (poza boxami, nad boxem logu). */
 static int
 RunLineOuter(void)
 {
-    return BOX_MARGIN_TB + ROW_H;
+    return BOX_MARGIN_TB + ROW_H + RUN_GAP_B;
 }
 
-/* Pasek postepu po lewej, status po prawej - jedna linia bez boxa. */
+/* Status po lewej, pasek postepu na reszte szerokosci - jedna linia bez
+ * boxa, na szerokosc boxow. */
 static void
 DrawRunLine(UiCtx *ctx, int win_w, int y)
 {
     int m = ui_window_margin(ctx);
     UiRect line = { m, y + BOX_MARGIN_TB, win_w - 2 * m, ROW_H };
     UiRect meter = line, status = line;
+    int max_w = line.w / 2 < STATUS_MAX_W ? line.w / 2 : STATUS_MAX_W;
     char pct[16];
 
-    meter.w = METER_W < line.w ? METER_W : line.w;
-    status.x = meter.x + meter.w + BOX_GAP;
-    status.w = line.w - meter.w - BOX_GAP;
+    status.w = ui_text_width(ctx, g_status);
+    if (status.w > max_w)
+        status.w = max_w;
+    if (status.w > 0) {
+        ui_label_ellipsis(ctx, status, g_status);
+        meter.x += status.w + COL_GAP;
+        meter.w -= status.w + COL_GAP;
+    }
     if (g_progress >= 0.0) {
         snprintf(pct, sizeof(pct), "%.1f%%", g_progress * 100.0);
         ui_meter(ctx, meter, g_progress, pct);
     } else {
         ui_meter(ctx, meter, 0.0, g_job != JOB_NONE ? "working..." : "");
     }
-    if (status.w > 0)
-        ui_label_ellipsis(ctx, status, g_status);
 }
 
 /* Box informacyjny (tlo boxInfoBackground) z ostatnimi liniami logu. */
@@ -1332,8 +1349,8 @@ DrawLogBox(UiCtx *ctx, const UiBoxStyle *style, int win_w, int y)
 static int
 ContentHeight(void)
 {
-    int scan = BoxOuter(STATUS_ROWS) + BoxOuter(SETTINGS_ROWS);
-    int conv = BoxOuter(CONVERT_ROWS);
+    int scan = TabOuter(SCAN_ROWS);
+    int conv = TabOuter(CONVERT_ROWS);
 
     return TAB_H + (scan > conv ? scan : conv) + RunLineOuter() + BoxOuter(LOG_ROWS);
 }
@@ -1361,6 +1378,7 @@ draw(UiCtx *ctx, int win_w)
          * wysokosc), z ramki zostaje gorna krawedz (DrawTopLine) */
         open_style = tab_style;
         open_style.border_w = 0;
+        open_style.gap = TAB_GAP;
         open_style.padding_l += BOX_BORDER_W;
         open_style.padding_r += BOX_BORDER_W;
         open_style.padding_t += BOX_BORDER_W;
@@ -1380,8 +1398,7 @@ draw(UiCtx *ctx, int win_w)
     if (g_tab == TAB_CONVERT) {
         DrawConvertBox(ctx, &tab_style, &open_style, win_w);
     } else {
-        y = DrawStatusBox(ctx, &tab_style, &open_style, win_w);
-        DrawSettingsBox(ctx, &tab_style, win_w, y);
+        DrawScanBox(ctx, &tab_style, &open_style, win_w);
     }
     /* postep + log zawsze w tym samym miejscu na obu zakladkach */
     y = ContentHeight() - BoxOuter(LOG_ROWS);
