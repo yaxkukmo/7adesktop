@@ -163,7 +163,8 @@
 #define MAX_CMD_TOKENS 24
 #define MAX_RESULTS 50
 #define SEARCH_COUNT "30" /* --playlist-end - strona wynikow YouTube jest nieskonczona */
-#define CHECK_GAP 10    /* odstep miedzy kolejnymi checkboxami w wierszu filtrow */
+#define CHECK_GAP 24    /* odstep miedzy kolejnymi checkboxami w wierszu filtrow */
+#define CONFIG_GAP 8    /* odstep pionowy miedzy wierszami zakladki Configuration */
 #define BUSY_PLAY_MS 5000   /* mpv zwykle potrzebuje 2-5 s na pokazanie okna */
 #define BUSY_TERM_MS 1500   /* terminal (Audio/Save) otwiera sie szybko */
 #define BUSY_FRAME_MS 600   /* klepsydra pelna u gory <-> pelna u dolu */
@@ -887,6 +888,22 @@ DrawTopLine(UiCtx *ctx, const UiBoxStyle *style, int win_w, int y)
     ui_clear_clip(ctx);
 }
 
+/* Styl boxa pod zakladkami: bez ramki - zamiast niej padding, zeby tresc
+ * i wysokosc boxa sie nie zmienily; z ramki zostaje tylko gorna krawedz
+ * (DrawTopLine). */
+static UiBoxStyle
+OpenStyle(const UiBoxStyle *style)
+{
+    UiBoxStyle open = *style;
+
+    open.border_w = 0;
+    open.padding_l += style->border_w;
+    open.padding_r += style->border_w;
+    open.padding_t += style->border_w;
+    open.padding_b += style->border_w;
+    return open;
+}
+
 /* Box z jednym wierszem: "Search:" + pole tekstowe + przycisk "Search",
  * wzorem DrawNewFileBox w utils/7agroff.c. Zakladki nad nim. Zwraca y
  * pod boxem. */
@@ -897,15 +914,7 @@ DrawSearchBox(UiCtx *ctx, const UiBoxStyle *style, int win_w)
     UiBox *box;
     UiRect row, l, m, r;
     int submit;
-    /* bez ramki - zamiast niej padding, zeby tresc i wysokosc boxa sie
-     * nie zmienily; z ramki zostaje tylko gorna krawedz (DrawTopLine) */
-    UiBoxStyle open = *style;
-
-    open.border_w = 0;
-    open.padding_l += style->border_w;
-    open.padding_r += style->border_w;
-    open.padding_t += style->border_w;
-    open.padding_b += style->border_w;
+    UiBoxStyle open = OpenStyle(style);
 
     if (label_w == 0) {
         label_w = ui_text_width(ctx, "Search:") + 4;
@@ -1030,10 +1039,13 @@ DrawConfigBox(UiCtx *ctx, const UiBoxStyle *style, int win_w, int win_h)
     UiBox *box;
     UiRect row;
     int label_w, x, search_changed = 0, fill_h;
+    UiBoxStyle open = OpenStyle(style);
 
+    open.gap = CONFIG_GAP;
     label_w = ui_text_width(ctx, "Quality:") + 8;
 
-    box = ui_box_begin(ctx, "config", 0, TAB_H, win_w, style);
+    box = ui_box_begin(ctx, "config", 0, TAB_H, win_w, &open);
+    DrawTopLine(ctx, style, win_w, TAB_H + style->margin_t);
     DrawTabs(ctx, style, win_w);
 
     row = ui_box_next_rect(box, ROW_H);
@@ -1060,8 +1072,7 @@ DrawConfigBox(UiCtx *ctx, const UiBoxStyle *style, int win_w, int win_h)
     DrawFlagGroup(ctx, row, x, label_w, "Save:", save_choices, 1, &g_save_audio);
 
     /* dol tresci boxa = dol okna - margines - ramka - padding */
-    fill_h = win_h - style->margin_b - style->border_w - style->padding_b -
-             (row.y + row.h) - style->gap;
+    fill_h = win_h - open.margin_b - open.padding_b - (row.y + row.h) - open.gap;
     if (fill_h > 0)
         ui_box_next_rect(box, fill_h);
 
