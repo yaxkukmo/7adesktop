@@ -75,6 +75,9 @@ struct UiCtx {
     /* tlo boxow informacyjnych (log/status) - zasob boxInfoBackground,
      * domyslnie = boxBackground */
     XColor box_info_bg;
+    /* kropka ui_selection_mark - zasob markForeground, domyslnie czerwona
+     * (accent bywa zblizony do tla i kropka znikala) */
+    XColor mark_fg;
 
     int window_margin; /* patrz ui_window_margin/"windowMargin" w ui.h */
     int box_padding;   /* patrz ui_box_padding/"boxPadding" w ui.h */
@@ -432,6 +435,7 @@ static void init_theme(UiCtx *ctx, const char *fallback_fontname) {
     const char *input_bg_hex = bg_hex;
     const char *header_bg_hex = "#f6cccc";
     const char *box_info_bg_hex = box_bg_hex;
+    const char *mark_fg_hex = "#cc0000";
 
     if (db) {
         char *type;
@@ -456,6 +460,10 @@ static void init_theme(UiCtx *ctx, const char *fallback_fontname) {
         if (XrmGetResource(db, "headerBackground", "HeaderBackground", &type, &value) &&
             type && strcmp(type, "String") == 0 && value.addr)
             header_bg_hex = value.addr;
+
+        if (XrmGetResource(db, "markForeground", "MarkForeground", &type, &value) &&
+            type && strcmp(type, "String") == 0 && value.addr)
+            mark_fg_hex = value.addr;
     }
 
     ui_color(ctx, bg_hex, &ctx->bg);
@@ -471,6 +479,7 @@ static void init_theme(UiCtx *ctx, const char *fallback_fontname) {
     ui_color(ctx, input_bg_hex, &ctx->input_bg);
     ui_color(ctx, header_bg_hex, &ctx->header_bg);
     ui_color(ctx, box_info_bg_hex, &ctx->box_info_bg);
+    ui_color(ctx, mark_fg_hex, &ctx->mark_fg);
 
     ctx->font_regular = ui_open_font(ctx, font_name);
     if (!ctx->font_regular && font_name != fallback_fontname) {
@@ -498,7 +507,7 @@ static int ui_xerror(Display *dpy, XErrorEvent *ee) {
 
 static void free_theme_colors(UiCtx *ctx) {
     Colormap cmap = DefaultColormap(ctx->dpy, ctx->screen);
-    unsigned long pixels[13 + UI_MAX_MIX_CACHE];
+    unsigned long pixels[14 + UI_MAX_MIX_CACHE];
     pixels[0] = ctx->fg.pixel;
     pixels[1] = ctx->bg.pixel;
     pixels[2] = ctx->accent.pixel;
@@ -512,9 +521,10 @@ static void free_theme_colors(UiCtx *ctx) {
     pixels[10] = ctx->line_hl.pixel;
     pixels[11] = ctx->header_bg.pixel;
     pixels[12] = ctx->box_info_bg.pixel;
+    pixels[13] = ctx->mark_fg.pixel;
     for (int i = 0; i < ctx->mix_count; i++)
-        pixels[13 + i] = ctx->mix_cache[i].out.pixel;
-    XFreeColors(ctx->dpy, cmap, pixels, 13 + ctx->mix_count, 0);
+        pixels[14 + i] = ctx->mix_cache[i].out.pixel;
+    XFreeColors(ctx->dpy, cmap, pixels, 14 + ctx->mix_count, 0);
     ctx->mix_count = 0;
 }
 
@@ -1407,7 +1417,7 @@ void ui_selection_mark(UiCtx *ctx, UiRect r, int checked) {
         int radius = box_size / 3;
 
         if (radius < 2) radius = 2;
-        ui_fill_circle(ctx, box.x + box.w / 2, box.y + box.h / 2, radius, &ctx->accent);
+        ui_fill_circle(ctx, box.x + box.w / 2, box.y + box.h / 2, radius, &ctx->mark_fg);
     }
 }
 

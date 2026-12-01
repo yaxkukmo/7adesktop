@@ -102,6 +102,10 @@
 ! 7agroff). Domyslnie #f6cccc.
 !*headerBackground:   #f6cccc
 
+! Kropka zaznaczonej opcji radio (ui_selection_mark - 7ascan, 7asnapshot).
+! Domyslnie #cc0000.
+!*markForeground:     #cc0000
+
 ! Tlo pol tekstowych (ui_textbox/ui_textbox_digits) - domyslnie = background.
 ! Przykladowo: jasnozolty kolor wyroznia pola edycji na tle reszty UI.
 ! W 7aclock - ramka z data (nadpisuje 7aclock.dateBg / flaga -db).
