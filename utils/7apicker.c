@@ -11,13 +11,13 @@
  * domyslnej mapie kolorow - okno apki jest na tej samej domyslnej wizualce,
  * wiec ten sam numer piksela rysuje probke bez alokacji koloru.
  *
- * Uklad: po lewej box z duza probka i czterema formatami (Hex #rrggbb,
+ * Uklad: po lewej (bez boxa, rowno z krawedzia windowMargin) duza probka i czterema formatami (Hex #rrggbb,
  * RGB, HSV, X11 rgb:rr/gg/bb - ten ostatni wprost do .Xresources), kazdy
  * z przyciskiem Copy; po prawej box informacyjny (boxInfoBackground) z
  * ikona (colorize_48.xbm albo .xpm/.svg z zasobu 7aPicker.boxIcon, jak w
  * 7amount.c), pod nim przycisk Pick rowno z dolem lewego boxa. Pod spodem
- * box z historia (ostatnie MAX_HIST kolorow, klik = wybor), na dole linia
- * statusu.
+ * box z historia (ostatnie MAX_HIST kolorow, klik = wybor), na dole box
+ * informacyjny (boxInfoBackground) z linia statusu.
  *
  * Schowek: po zatwierdzeniu kolor w formacie Hex trafia od razu do PRIMARY
  * i CLIPBOARD (surowe ICCCM jak w 7aclip.c: TARGETS/UTF8_STRING/STRING);
@@ -82,7 +82,7 @@ static Pixmap g_icon = None;
 static Vicon  g_vicon;
 static int    g_has_vicon = 0;
 
-static UiBoxStyle g_left_style, g_info_style, g_wide_style;
+static UiBoxStyle g_left_style, g_info_style, g_wide_style, g_status_style;
 static int g_info_w, g_label_w;
 
 static const char *const g_format_names[NFORMATS] = { "Hex", "RGB", "HSV", "X11" };
@@ -398,6 +398,15 @@ init_style(UiCtx *ctx)
     g_wide_style = g_left_style;
     g_wide_style.margin_r = ui_window_margin(ctx);
 
+    g_status_style = g_wide_style;
+    g_status_style.bg_color = *ui_theme_box_info_bg(ctx);
+
+    /* bez boxa: tylko uklad, tresc od krawedzi wyznaczonej przez windowMargin */
+    g_left_style.transparent = 1;
+    g_left_style.border_w  = 0;
+    g_left_style.padding_l = 0;
+    g_left_style.padding_r = 0;
+
     w = ui_button_width(ctx, "Pick");
     if (ICON_SIZE + 2 * ui_box_padding(ctx) + 2 > w)
         w = ICON_SIZE + 2 * ui_box_padding(ctx) + 2;
@@ -542,7 +551,7 @@ draw(UiCtx *ctx, int win_w)
     y = below_box(ctx, "color", 0);
     draw_history(ctx, y - BOX_MARGIN_TB, win_w);
     y = below_box(ctx, "history", y - BOX_MARGIN_TB);
-    box = ui_box_begin(ctx, "status", 0, y - BOX_MARGIN_TB, win_w, &g_wide_style);
+    box = ui_box_begin(ctx, "status", 0, y - BOX_MARGIN_TB, win_w, &g_status_style);
     r = ui_box_next_rect(box, ROW_H);
     if (r.w > 0)
         ui_label_ellipsis(ctx, r, g_status);
@@ -568,7 +577,7 @@ window_height(void)
     int color = NFORMATS * ROW_H + (NFORMATS - 1) * BOX_ROW_GAP;
 
     return BOX_MARGIN_TB
-         + 2 + 4 + color + BOX_MARGIN_TB
+         + 4 + color + BOX_MARGIN_TB
          + 2 + 4 + HIST_SW + 4 + BOX_MARGIN_TB
          + 2 + 4 + ROW_H + BOX_MARGIN_TB;
 }
