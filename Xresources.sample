@@ -376,6 +376,14 @@
 !7aWifi.boxIcon:                  ~/.fvwm/icons/scalable/wifi.svg
 
 ! -----------------------------------------------------------------------
+! 7apicker (per-apka) - probnik koloru z ekranu
+! -----------------------------------------------------------------------
+!
+! boxIcon: plik .xpm (max 48x48) albo .svg w boxie zamiast natywnej ikony
+! apki; "~/" dozwolone, pusty = ikona natywna
+!7aPicker.boxIcon:                ~/.fvwm/icons/scalable/picker.svg
+
+! -----------------------------------------------------------------------
 ! 7aclock (per-apka, w odroznieniu od globalnych wpisow wyzej)
 ! -----------------------------------------------------------------------
 !

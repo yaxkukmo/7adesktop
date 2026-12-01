@@ -18,8 +18,8 @@ CFLAGS_STD = -Wall -Wextra -O2 -std=c99
 
 STRIP = strip
 
-all: libui.a demo 7aweather 7asensors 7acal 7atodo 7atimer 7afilm 7amessage 7arss 7acenter 7abubbles 7aclip 7aexit 7abiff 7anotify 7askm 7askm-fetch 7aclock 7ajumps 7aping 7ashop 7agroff 7atube 7avol 7arun 7async 7async-serve 7acnc 7ascan 7aroot 7amount 7asnapshot 7awifi
-	$(STRIP) demo 7aweather 7asensors 7acal 7atodo 7atimer 7afilm 7amessage 7arss 7acenter 7abubbles 7aclip 7aexit 7abiff 7anotify 7askm 7askm-fetch 7aclock 7ajumps 7aping 7ashop 7agroff 7atube 7avol 7arun 7async 7async-serve 7acnc 7ascan 7aroot 7amount 7asnapshot 7awifi
+all: libui.a demo 7aweather 7asensors 7acal 7atodo 7atimer 7afilm 7amessage 7arss 7acenter 7abubbles 7aclip 7aexit 7abiff 7anotify 7askm 7askm-fetch 7aclock 7ajumps 7aping 7ashop 7agroff 7atube 7avol 7arun 7async 7async-serve 7acnc 7ascan 7aroot 7amount 7asnapshot 7awifi 7apicker
+	$(STRIP) demo 7aweather 7asensors 7acal 7atodo 7atimer 7afilm 7amessage 7arss 7acenter 7abubbles 7aclip 7aexit 7abiff 7anotify 7askm 7askm-fetch 7aclock 7ajumps 7aping 7ashop 7agroff 7atube 7avol 7arun 7async 7async-serve 7acnc 7ascan 7aroot 7amount 7asnapshot 7awifi 7apicker
 
 libui.a: ui.o vicon.o
 	ar rcs $@ ui.o vicon.o
@@ -117,6 +117,9 @@ demo: utils/demo.c utils/icons/widgets_48.xbm libui.a ui.h
 7awifi: utils/7awifi.c utils/icons/wifi_48.xbm libui.a ui.h vicon.h
 	$(CC) $(CFLAGS) utils/7awifi.c -o 7awifi -L. -lui $(LIBS) $(XPM_LIBS)
 
+7apicker: utils/7apicker.c utils/icons/colorize_48.xbm libui.a ui.h vicon.h
+	$(CC) $(CFLAGS) utils/7apicker.c -o 7apicker -L. -lui $(LIBS) $(XPM_LIBS)
+
 7avol: utils/7avol.c utils/icons/volume_up_48.xbm libui.a ui.h vicon.h
 	$(CC) $(CFLAGS) utils/7avol.c -o 7avol -L. -lui $(LIBS)
 
@@ -132,6 +135,6 @@ demo: utils/demo.c utils/icons/widgets_48.xbm libui.a ui.h
 	$(CC) $(CFLAGS_STD) $(SQLITE_CFLAGS) utils/7async-serve.c utils/7async-proto.c -o 7async-serve $(SQLITE_LIBS)
 
 clean:
-	rm -f *.o *.a demo 7aweather 7asensors 7acal 7atodo 7atimer 7afilm 7amessage 7arss 7acenter 7abubbles 7aclip 7aexit 7abiff 7anotify 7askm 7askm-fetch 7aclock 7ajumps 7aping 7ashop 7agroff 7atube 7avol 7arun 7async 7async-serve 7acnc 7ascan 7aroot 7amount 7asnapshot 7awifi
+	rm -f *.o *.a demo 7aweather 7asensors 7acal 7atodo 7atimer 7afilm 7amessage 7arss 7acenter 7abubbles 7aclip 7aexit 7abiff 7anotify 7askm 7askm-fetch 7aclock 7ajumps 7aping 7ashop 7agroff 7atube 7avol 7arun 7async 7async-serve 7acnc 7ascan 7aroot 7amount 7asnapshot 7awifi 7apicker
 
 .PHONY: all clean
