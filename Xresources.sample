@@ -365,6 +365,17 @@
 !7aSnapshot.boxIcon:              ~/.fvwm/icons/scalable/screenshot.svg
 
 ! -----------------------------------------------------------------------
+! 7awifi (per-apka) - wybor sieci Wi-Fi (tylko OpenBSD)
+! -----------------------------------------------------------------------
+!
+! interface: interfejs Wi-Fi (flaga -i ma pierwszenstwo); pusty = pierwszy
+! interfejs net80211
+!7aWifi.interface:                iwm0
+! boxIcon: plik .xpm (max 48x48) albo .svg w boxie zamiast natywnej ikony
+! apki; "~/" dozwolone, pusty = ikona natywna
+!7aWifi.boxIcon:                  ~/.fvwm/icons/scalable/wifi.svg
+
+! -----------------------------------------------------------------------
 ! 7aclock (per-apka, w odroznieniu od globalnych wpisow wyzej)
 ! -----------------------------------------------------------------------
 !
