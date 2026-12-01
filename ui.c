@@ -216,6 +216,12 @@ static void open_bold_font(UiCtx *ctx, const char *bold_res, const char *regular
     char buf[256];
 
     ctx->font_bold = NULL;
+    /* XLoadQueryFont nie wspoldzieli XFontStruct - ta sama nazwa drugi raz
+     * to druga kopia metryk per_char w pamieci procesu */
+    if (bold_res && strcmp(bold_res, regular_name) == 0) {
+        ctx->font_bold = ctx->font_regular;
+        return;
+    }
     if (bold_res)
         ctx->font_bold = ui_open_font(ctx, bold_res);
     if (!ctx->font_bold && bold_xlfd(regular_name, buf, sizeof(buf)))
