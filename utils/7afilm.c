@@ -1,68 +1,44 @@
 /*
- * 7afilm.c - pomoc do wywolywania filmu czarno-bialego: trzy kolejne
- * kapiele (Development / Stop bath / Fix) z minutnikiem, zapisane
- * receptury i kalkulatory ciemni.
+ * 7afilm.c - minutnik do wywolywania filmu czarno-bialego: trzy kolejne
+ * kapiele (Development / Stop bath / Fix) z czasami z receptury
+ * zapisanej w 7afilm-tui.
  *
- * Pelny port terminalowej apki 7afilm-tui.c (osobne repo tui/film) na
- * ui.c/ui.h - te same zakladki i ta sama zawartosc, rysowane immediate-
- * mode nad jednym boxem tresci, z paskiem ui_tabs na jego gornej
- * krawedzi (pierwsza apka repo uzywajaca ui_tabs):
+ * Okrojony port terminalowej apki 7afilm-tui.c (osobne repo tui/film) na
+ * ui.c/ui.h - zostal tylko minutnik i wybor receptury; tworzenie i
+ * edycja receptur, opcje (film/developer/iso/dilution), kalkulatory i
+ * domyslne czasy zostaja wylacznie w TUI. Jeden box tresci z paskiem
+ * ui_tabs na jego gornej krawedzi:
  *
- *   Timer    - przebieg "workflow" (g_workflow_phase, 0..6 jak w TUI):
- *              jeden przycisk prowadzi Development -> Stop bath -> Fix ->
- *              Reset; czas, pasek postepu ze znacznikami alarmu "Every",
- *              Stop przerywa calosc.
- *   Database - lista zapisanych receptur (klik = wczytaj i zaznacz,
- *              "Remove" obok "Save preset" usuwa zaznaczona,
- *              kolko myszy i scrollbar ze strzalkami + kropkami po
- *              prawej, wzorem 7arss.c, przewijaja - zamiast
- *              wyszukiwarki z TUI) oraz
- *              wszystkie pola trzech kapieli; Save zapisuje recepture
- *              pod nazwa skladana automatycznie (BuildPresetName).
- *   Calc     - kompensacja temperatury (base / 2^((actual-base)/10)) i
- *              rozcienczenie wywolywacza na zadana objetosc.
- *   Config   - edycja czterech list opcji (film/developer/iso/dilution)
- *              i domyslne czasy + temperatura ("Apply defaults").
- *   Help     - skroty klawiszowe. Wyjscie tylko przez zamkniecie okna
- *              (zablokowane gdy minutnik dziala, TryQuit).
- *   F1-F4/F11 przelaczaja zakladki (przechwycone w main() przed
- *   ui_feed_event, jak w TUI).
+ *   Timer   - przebieg "workflow" (g_workflow_phase, 0..6 jak w TUI):
+ *             jeden przycisk prowadzi Development -> Stop bath -> Fix ->
+ *             Reset; czas, pasek postepu ze znacznikami alarmu "Every",
+ *             Stop przerywa calosc.
+ *   Presets - lista receptur (klik = wczytaj do minutnikow i zaznacz;
+ *             kolko myszy i scrollbar ze strzalkami + kropkami po
+ *             prawej, wzorem 7arss.c, przewijaja).
+ *   Help    - skroty i informacja, ze receptury ustawia sie w TUI.
+ *   F1/F2/F11 przelaczaja zakladki (przechwycone w main() przed
+ *   ui_feed_event, jak w TUI). Wyjscie tylko przez zamkniecie okna
+ *   (zablokowane gdy minutnik dziala, TryQuit).
  *
- * Baza ~/.7a/film.db jest WSPOLDZIELONA z TUI, wiec warstwa bazy
- * (OpenDatabase, migracje przez PRAGMA user_version, migracja ukladow
- * sprzed wersjonowania, seed opcji, zapytania presetow) jest skopiowana
- * z 7afilm-tui.c + lib/db.c 1:1 co do SQL - zmiana schematu musi trafic
- * do OBU apek naraz (film_migrations: tylko dopisywac kroki, nigdy nie
- * zmieniac istniejacych). Opcje (film/iso/developer/dilution) zyja w
- * tabeli options, presety odwoluja sie do nich przez *_id, czasy to
- * INTEGER w sekundach. Domyslne wartosci z Config, tak jak w TUI, NIE
- * sa zapisywane w bazie (tylko na czas dzialania programu).
+ * Baza ~/.7a/film.db nalezy do TUI: apka jej nie tworzy, nie migruje i
+ * nic do niej nie zapisuje - tylko czyta presety (czasy to INTEGER w
+ * sekundach). Schemat zmienia wylacznie 7afilm-tui; brak bazy albo
+ * stary, niezmigrowany uklad = pusta lista.
  *
- * Roznice wzgledem TUI: ui.h nie ma listy rozwijanej, wiec Dropdown to
- * stan apki rysowany na wierzchu klatki (wzorem priorytetu w 7atodo.c),
- * max DD_MAX_ROWS wierszy + kolko myszy, Escape/klik obok zamyka;
- * komunikaty ida do wiersza statusu na dole okna (jak w TUI), a
- * blokady "stop timers first" dodatkowo do okna 7amessage (ShowMessage).
+ * Komunikaty ida do wiersza statusu na dole okna (jak w TUI), a blokady
+ * "stop timers first" dodatkowo do okna 7amessage (ShowMessage).
  * Alarm: 7aFilm.alarmPlayer/alarmSound (zasoby X) albo XBell.
- *
- * Przyciski NIE leza w boxach: wiersz przyciskow pod ramka boxa, ktorego
- * dotycza (ButtonsBelow - Calc, edytory opcji w Config), a przyciski
- * ostatniego boxa zakladki (Start/Stop, Save/Remove, Apply defaults)
- * w pasku "bar" przyklejonym nad linia statusu - ostatni box
- * dopelniany jest wtedy do paska, nie do statusu (Draw, TabHasBar).
  */
 
 #define _DEFAULT_SOURCE  /* execvp/fork sa POSIX - patrz ta sama uwaga w utils/7aweather.c */
 
 #include <errno.h>
-#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <strings.h>
 #include <signal.h>
 #include <sys/select.h>
-#include <sys/stat.h>
 #include <sys/time.h>
 #include <unistd.h>
 
@@ -75,41 +51,30 @@
 #include "icons/camera_roll_48.xbm"
 
 #define ROW_H 20
-#define ROW_GAP 6          /* jak demo.c/7avol.c - pola formularza sie nie stykaja */
+#define ROW_GAP 6
 #define TICK_MS 1000
 #define ALARM_PULSE_MS 500
 #define MAX_ALARM_TOKENS 16
-#define ARROW_W 20
-#define DD_MAX_ROWS 8      /* widoczne wiersze listy rozwijanej, reszta kolkiem */
 #define TAB_H 22
 #define TAB_INDENT 8
 #define BOX_MARGIN 6
 #define BOX_PAD_V 4
-#define BTN_H (ROW_H + 4)  /* wiersz przyciskow pod boxem / pasek nad statusem */
-/* Database: nazwa + 5 wyborow + 5 czasow | 4 presety; 2 boxy + pasek */
-#define DB_ROWS 15
-#define DB_BOXES 2
-#define DB_BTN_ROWS 1
-/* Config: 4 edytory opcji po 1 wierszu (kazdy z wierszem przyciskow pod
- * boxem) | naglowek + 3 czasy + temperatura; 5 boxow + pasek */
-#define CONFIG_ROWS 9
-#define CONFIG_BOXES 5
-#define CONFIG_BTN_ROWS 5
+#define BTN_H (ROW_H + 4)  /* pasek przyciskow nad statusem */
+#define TIMER_ROWS 5       /* podpowiedz + preset + 3 kapiele */
+#define HELP_ROWS 9        /* wiersze lines[] w DrawHelpTab */
 #define PRESET_NAME_LEN 64
 #define MIN_VISIBLE_PRESETS 4
 #define SCROLLBAR_W ROW_H    /* przyciski strzalek ROW_H x ROW_H, jak w 7arss */
 #define SCROLL_DOT_PITCH 14  /* wysokosc komorki jednej kropki na torze scrollbara */
 #define SCROLL_DOT_R 4
 #define COL_GAP 6            /* odstep lista | scrollbar */
-#define MAX_DYN_OPTIONS 128
-#define MAX_OPTION_LEN 64
+#define MAX_SECS (999 * 3600 + 59 * 60 + 59)
+#define MAX_ALARM_SECS 9999
 
-#define TAB_TIMER     0
-#define TAB_DATABASE  1
-#define TAB_CALC      2
-#define TAB_CONFIG    3
-#define TAB_HELP      4
-#define TAB_COUNT     5
+#define TAB_TIMER    0
+#define TAB_PRESETS  1
+#define TAB_HELP     2
+#define TAB_COUNT    3
 
 static Display *g_dpy;
 static char g_status[128];
@@ -122,16 +87,10 @@ static int g_label_w;  /* szerokosc kolumny etykiet, liczona raz (LabelColWidth)
 
 typedef struct {
     const char *label;
-    int has_alarm, has_recipe;
-    char hh_buf[8], mm_buf[8], ss_buf[8];
-    char alarm_buf[8];       /* "Every" - odstep przypomnien (s) */
-    char alarm_dur_buf[8];   /* "For" - dlugosc koncowego alarmu (s) */
-    char dev_name_buf[32];
-    char dilution_buf[24];
-    char film_buf[32];
-    char iso_buf[8];
-    char iso_used_buf[8];
-    int hms_cur[3], alarm_cur, dur_cur;
+    int has_alarm;
+    int set;          /* czas z receptury (s) */
+    int alarm_every;  /* "Every" - odstep przypomnien (s), 0 = brak */
+    int alarm_for;    /* "For" - dlugosc koncowego alarmu (s) */
     int remaining, total, running;
     long next_tick_ms;
     int alarm_pulses_left;
@@ -143,11 +102,8 @@ static CountdownTimer g_timers[TIMER_COUNT];
 
 /* 0=gotowy(dev) 1=dev 2=gotowy(stop) 3=stop 4=gotowy(fix) 5=fix 6=koniec */
 static int g_workflow_phase = 0;
-static char g_temp_buf[8] = "20";  /* temperatura - jak w TUI, poza baza */
-static int g_temp_cur;
 
-static void SetTimerTime(CountdownTimer *t, int secs);
-
+/* czasy wbudowane - dopoki nie wczytano zadnej receptury */
 static void
 InitTimers(void)
 {
@@ -162,12 +118,8 @@ InitTimers(void)
         memset(t, 0, sizeof(*t));
         t->label = labels[i];
         t->has_alarm = has_alarm[i];
-        t->has_recipe = (i == 0);
-        SetTimerTime(t, secs[i]);
-        snprintf(t->alarm_buf, sizeof(t->alarm_buf), "0");
-        snprintf(t->alarm_dur_buf, sizeof(t->alarm_dur_buf), "10");
-        snprintf(t->dilution_buf, sizeof(t->dilution_buf), "Stock");
-        snprintf(t->iso_used_buf, sizeof(t->iso_used_buf), "400");
+        t->set = secs[i];
+        t->alarm_for = 10;
     }
 }
 
@@ -269,51 +221,16 @@ FireAlarmPulse(CountdownTimer *t)
     t->alarm_pulses_left--;
 }
 
-static int
-GetAlarmDurationPulses(CountdownTimer *t)
-{
-    long secs = strtol(t->alarm_dur_buf, NULL, 10);
-    int p;
-
-    if (secs < 0) secs = 0;
-    p = (int) ((secs * 1000) / ALARM_PULSE_MS);
-    return p < 1 ? 1 : p;
-}
-
 static void
 StartAlarm(CountdownTimer *t)
 {
+    int pulses = t->alarm_for * 1000 / ALARM_PULSE_MS;
+
     if (!t->has_alarm)
         return;
-    t->alarm_pulses_left = GetAlarmDurationPulses(t);
+    t->alarm_pulses_left = pulses < 1 ? 1 : pulses;
     t->next_alarm_pulse_ms = now_ms() + ALARM_PULSE_MS;
     FireAlarmPulse(t);
-}
-
-static void
-ParseCountdownFields(CountdownTimer *t)
-{
-    long hh = strtol(t->hh_buf, NULL, 10);
-    long mm = strtol(t->mm_buf, NULL, 10);
-    long ss = strtol(t->ss_buf, NULL, 10);
-
-    if (hh < 0) hh = 0;
-    if (hh > 999) hh = 999;
-    if (mm < 0) mm = 0;
-    if (mm > 59) mm = 59;
-    if (ss < 0) ss = 0;
-    if (ss > 59) ss = 59;
-    t->remaining = (int) (hh * 3600 + mm * 60 + ss);
-}
-
-static void
-SetTimerTime(CountdownTimer *t, int secs)
-{
-    if (secs < 0) secs = 0;
-    snprintf(t->hh_buf, sizeof(t->hh_buf), "%02d", secs / 3600 % 1000);
-    snprintf(t->mm_buf, sizeof(t->mm_buf), "%02d", (secs % 3600) / 60);
-    snprintf(t->ss_buf, sizeof(t->ss_buf), "%02d", secs % 60);
-    t->hms_cur[0] = t->hms_cur[1] = t->hms_cur[2] = 0;
 }
 
 static void
@@ -321,31 +238,21 @@ CountdownDoStart(CountdownTimer *t)
 {
     if (t->running)
         return;
-    ParseCountdownFields(t);
-    if (t->remaining <= 0) {
-        snprintf(g_status, sizeof(g_status), "%s: set time > 0 first.", t->label);
+    if (t->set <= 0) {
+        snprintf(g_status, sizeof(g_status), "%s: time is 0 in this preset.", t->label);
         return;
     }
-    t->total = t->remaining;
+    t->remaining = t->total = t->set;
     t->running = 1;
     t->next_tick_ms = now_ms() + TICK_MS;
     snprintf(g_status, sizeof(g_status), "%s: started.", t->label);
 }
 
 static void
-CountdownDoStop(CountdownTimer *t)
+CountdownDoReset(CountdownTimer *t)
 {
     t->running = 0;
     t->alarm_pulses_left = 0;
-}
-
-static void
-CountdownDoReset(CountdownTimer *t)
-{
-    /* przywraca czas sprzed startu, zeby kolejny przebieg mial te same czasy */
-    CountdownDoStop(t);
-    if (t->total > 0)
-        SetTimerTime(t, t->total);
     t->remaining = 0;
     t->total = 0;
 }
@@ -354,10 +261,7 @@ CountdownDoReset(CountdownTimer *t)
 static void
 CountdownTick(CountdownTimer *t)
 {
-    int interval;
-
     t->remaining--;
-    SetTimerTime(t, t->remaining);
     if (t->remaining <= 0) {
         t->running = 0;
         StartAlarm(t);
@@ -367,142 +271,12 @@ CountdownTick(CountdownTimer *t)
         else if (t == &g_timers[2] && g_workflow_phase == 5) g_workflow_phase = 6;
         return;
     }
-    if (!t->has_alarm)
-        return;
-    interval = (int) strtol(t->alarm_buf, NULL, 10);
-    if (interval > 0 && t->remaining % interval == 0)
+    if (t->has_alarm && t->alarm_every > 0 && t->remaining % t->alarm_every == 0)
         StartAlarm(t);
 }
 
 /* -------------------------------------------------------------------- */
-/* DynList - lista opcji jednej kategorii (lib/dynlist.c z TUI), stale   */
-/* bufory zamiast malloc                                                 */
-/* -------------------------------------------------------------------- */
-
-typedef struct {
-    char items[MAX_DYN_OPTIONS][MAX_OPTION_LEN];
-    const char *ptrs[MAX_DYN_OPTIONS + 1];
-    int count;
-    int sel;
-    const char *category;
-    char edit_buf[MAX_OPTION_LEN];
-    int edit_cur;
-} DynList;
-
-static DynList g_films, g_devs, g_isos, g_dils;
-static int g_film_idx, g_iso_nom_idx, g_iso_used_idx, g_dev_idx, g_dil_idx;
-
-static void
-dynlist_init(DynList *dl, const char *cat)
-{
-    memset(dl, 0, sizeof(*dl));
-    dl->category = cat;
-}
-
-static void
-dynlist_rebuild_ptrs(DynList *dl)
-{
-    int i;
-
-    for (i = 0; i < dl->count; i++)
-        dl->ptrs[i] = dl->items[i];
-    dl->ptrs[dl->count] = NULL;
-}
-
-/* liczby numerycznie (ISO), "N:M" po mianowniku, reszta alfabetycznie */
-static int
-dynlist_cmp(const void *a, const void *b)
-{
-    const char *sa = a, *sb = b;
-    char *ea, *eb;
-    long na = strtol(sa, &ea, 10), nb = strtol(sb, &eb, 10);
-
-    if (*ea == '\0' && *eb == '\0')
-        return (na > nb) - (na < nb);
-    if (strchr(sa, ':') && strchr(sb, ':')) {
-        na = strtol(strchr(sa, ':') + 1, &ea, 10);
-        nb = strtol(strchr(sb, ':') + 1, &eb, 10);
-        if (*ea == '\0' && *eb == '\0')
-            return (na > nb) - (na < nb);
-    }
-    return strcasecmp(sa, sb);
-}
-
-static void
-dynlist_add(DynList *dl, const char *item)
-{
-    int i;
-
-    if (!item || !item[0] || dl->count >= MAX_DYN_OPTIONS)
-        return;
-    for (i = 0; i < dl->count; i++)
-        if (strcmp(dl->items[i], item) == 0)
-            return;
-    snprintf(dl->items[dl->count], MAX_OPTION_LEN, "%s", item);
-    dl->count++;
-    qsort(dl->items, (size_t) dl->count, MAX_OPTION_LEN, dynlist_cmp);
-    dynlist_rebuild_ptrs(dl);
-}
-
-static void
-dynlist_delete(DynList *dl, int idx)
-{
-    int i;
-
-    if (idx < 0 || idx >= dl->count)
-        return;
-    for (i = idx; i < dl->count - 1; i++)
-        memcpy(dl->items[i], dl->items[i + 1], MAX_OPTION_LEN);
-    dl->count--;
-    dynlist_rebuild_ptrs(dl);
-    if (dl->sel >= dl->count) dl->sel = dl->count - 1;
-    if (dl->sel < 0) dl->sel = 0;
-}
-
-static int
-find_option_idx(const DynList *dl, const char *val)
-{
-    int i;
-
-    if (!val || !val[0])
-        return 0;
-    for (i = 0; i < dl->count; i++)
-        if (strcmp(dl->items[i], val) == 0)
-            return i;
-    return 0;
-}
-
-static void
-sync_dropdown_indices(void)
-{
-    CountdownTimer *dev = &g_timers[0];
-
-    g_film_idx = find_option_idx(&g_films, dev->film_buf);
-    g_iso_nom_idx = find_option_idx(&g_isos, dev->iso_buf);
-    g_iso_used_idx = find_option_idx(&g_isos, dev->iso_used_buf);
-    g_dev_idx = find_option_idx(&g_devs, dev->dev_name_buf);
-    g_dil_idx = find_option_idx(&g_dils, dev->dilution_buf);
-}
-
-static void
-sync_bufs_from_indices(void)
-{
-    CountdownTimer *dev = &g_timers[0];
-
-    if (g_films.count > 0)
-        snprintf(dev->film_buf, sizeof(dev->film_buf), "%s", g_films.items[g_film_idx]);
-    if (g_isos.count > 0) {
-        snprintf(dev->iso_buf, sizeof(dev->iso_buf), "%s", g_isos.items[g_iso_nom_idx]);
-        snprintf(dev->iso_used_buf, sizeof(dev->iso_used_buf), "%s", g_isos.items[g_iso_used_idx]);
-    }
-    if (g_devs.count > 0)
-        snprintf(dev->dev_name_buf, sizeof(dev->dev_name_buf), "%s", g_devs.items[g_dev_idx]);
-    if (g_dils.count > 0)
-        snprintf(dev->dilution_buf, sizeof(dev->dilution_buf), "%s", g_dils.items[g_dil_idx]);
-}
-
-/* -------------------------------------------------------------------- */
-/* Baza ~/.7a/film.db - SQL 1:1 z 7afilm-tui.c + lib/db.c (wspolny plik) */
+/* Baza ~/.7a/film.db (wlasnosc 7afilm-tui) - tylko odczyt presetow      */
 /* -------------------------------------------------------------------- */
 
 static sqlite3 *g_db;
@@ -519,7 +293,6 @@ static int g_preset_scroll = 0;
 static int g_visible_presets = MIN_VISIBLE_PRESETS; /* wierszy listy - z wysokosci boxa */
 static UiRect g_preset_list_r;  /* lista z ostatniej klatki, dla kolka myszy */
 static sqlite3_int64 g_preset_loaded_id = -1;
-static char g_preset_name[PRESET_NAME_LEN] = "";
 
 static int
 MaxPresetScroll(void)
@@ -538,59 +311,6 @@ ClampPresetScroll(void)
     if (g_preset_scroll < 0) g_preset_scroll = 0;
 }
 
-#define OPTIONS_TABLE \
-    " (" \
-    " id INTEGER PRIMARY KEY AUTOINCREMENT," \
-    " category TEXT NOT NULL," \
-    " value TEXT NOT NULL," \
-    " UNIQUE(category, value)" \
-    ");"
-
-#define PRESETS_TABLE \
-    " (" \
-    " id           INTEGER PRIMARY KEY AUTOINCREMENT," \
-    " name         TEXT NOT NULL COLLATE NOCASE UNIQUE," \
-    " film_id      INTEGER REFERENCES options(id) ON DELETE SET NULL," \
-    " iso_id       INTEGER REFERENCES options(id) ON DELETE SET NULL," \
-    " iso_used_id  INTEGER REFERENCES options(id) ON DELETE SET NULL," \
-    " developer_id INTEGER REFERENCES options(id) ON DELETE SET NULL," \
-    " dilution_id  INTEGER REFERENCES options(id) ON DELETE SET NULL," \
-    " dev_time     INTEGER NOT NULL DEFAULT 0," \
-    " dev_every    INTEGER NOT NULL DEFAULT 0," \
-    " dev_for      INTEGER NOT NULL DEFAULT 10," \
-    " stop_time    INTEGER NOT NULL DEFAULT 0," \
-    " fix_time     INTEGER NOT NULL DEFAULT 0," \
-    " fix_every    INTEGER NOT NULL DEFAULT 0," \
-    " fix_for      INTEGER NOT NULL DEFAULT 10" \
-    ");"
-
-/* kroki schematu - tylko dopisywac, jak w TUI */
-static const char *const film_migrations[] = {
-    "CREATE TABLE IF NOT EXISTS options" OPTIONS_TABLE
-    "CREATE TABLE IF NOT EXISTS presets" PRESETS_TABLE,
-};
-
-static const char *film_options[] = {
-    "Kodak Tri-X 400", "Kodak T-Max 100", "Kodak T-Max 400",
-    "Ilford HP5 Plus", "Ilford FP4 Plus", "Ilford Delta 100",
-    "Ilford Delta 400", "Ilford Delta 3200", "Fomapan 100",
-    "Fomapan 200", "Fomapan 400", NULL
-};
-static const char *iso_options[] = {
-    "25", "50", "100", "125", "160", "200", "250", "320",
-    "400", "500", "640", "800", "1000", "1250", "1600",
-    "2000", "2500", "3200", NULL
-};
-static const char *dev_options[] = {
-    "Kodak D-76", "Kodak HC-110", "Kodak XTOL",
-    "Ilford ID-11", "Ilford Ilfosol 3", "Ilford Microphen",
-    "Rodinal / R09", "Caffenol-C", NULL
-};
-static const char *dil_options[] = {
-    "Stock", "1:1", "1:2", "1:3", "1:4", "1:9",
-    "1:25", "1:31", "1:50", "1:100", NULL
-};
-
 static const char *
 db_col_str(sqlite3_stmt *s, int c)
 {
@@ -599,281 +319,35 @@ db_col_str(sqlite3_stmt *s, int c)
     return v ? (const char *) v : "";
 }
 
-static void
-db_bind_id(sqlite3_stmt *s, int param, sqlite3_int64 id)
-{
-    if (id < 0) sqlite3_bind_null(s, param);
-    else sqlite3_bind_int64(s, param, id);
-}
-
+/* bez SQLITE_OPEN_CREATE - baze zaklada TUI; READWRITE zamiast READONLY,
+ * bo czytanie bazy w trybie WAL moze wymagac utworzenia pliku -shm */
 static int
-db_user_version(void)
-{
-    sqlite3_stmt *stmt;
-    int version = 0;
-
-    if (sqlite3_prepare_v2(g_db, "PRAGMA user_version;", -1, &stmt, NULL) != SQLITE_OK)
-        return -1;
-    if (sqlite3_step(stmt) == SQLITE_ROW)
-        version = sqlite3_column_int(stmt, 0);
-    sqlite3_finalize(stmt);
-    return version;
-}
-
-/* kroki steps[user_version..nsteps-1], kazdy we wlasnej transakcji */
-static int
-db_migrate(const char *const *steps, int nsteps)
-{
-    int version = db_user_version();
-    char sql[64];
-
-    if (version < 0)
-        return -1;
-    for (; version < nsteps; version++) {
-        snprintf(sql, sizeof(sql), "PRAGMA user_version=%d;", version + 1);
-        if (sqlite3_exec(g_db, "BEGIN;", NULL, NULL, NULL) != SQLITE_OK)
-            return -1;
-        if (sqlite3_exec(g_db, steps[version], NULL, NULL, NULL) != SQLITE_OK ||
-            sqlite3_exec(g_db, sql, NULL, NULL, NULL) != SQLITE_OK) {
-            char err[256];
-
-            snprintf(err, sizeof(err), "%s", sqlite3_errmsg(g_db));
-            sqlite3_exec(g_db, "ROLLBACK;", NULL, NULL, NULL);
-            fprintf(stderr, "7afilm: schema migration %d failed: %s\n", version + 1, err);
-            return -1;
-        }
-        if (sqlite3_exec(g_db, "COMMIT;", NULL, NULL, NULL) != SQLITE_OK)
-            return -1;
-    }
-    return 0;
-}
-
-static int
-db_table_exists(const char *name)
-{
-    sqlite3_stmt *stmt;
-    int exists = 0;
-
-    if (sqlite3_prepare_v2(g_db, "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?1;",
-                           -1, &stmt, NULL) == SQLITE_OK) {
-        sqlite3_bind_text(stmt, 1, name, -1, SQLITE_STATIC);
-        exists = (sqlite3_step(stmt) == SQLITE_ROW);
-        sqlite3_finalize(stmt);
-    }
-    return exists;
-}
-
-static int
-db_column_exists(const char *table, const char *col)
-{
-    sqlite3_stmt *stmt;
-    char sql[256];
-    int exists = 0;
-
-    snprintf(sql, sizeof(sql), "PRAGMA table_info(%s);", table);
-    if (sqlite3_prepare_v2(g_db, sql, -1, &stmt, NULL) == SQLITE_OK) {
-        while (sqlite3_step(stmt) == SQLITE_ROW) {
-            const char *cn = (const char *) sqlite3_column_text(stmt, 1);
-
-            if (cn && strcmp(cn, col) == 0) { exists = 1; break; }
-        }
-        sqlite3_finalize(stmt);
-    }
-    return exists;
-}
-
-/* presety z kolumnami hh/mm/ss TEXT i nazwami zamiast id opcji */
-static void
-MigrateFromOldSchema(void)
-{
-    sqlite3_exec(g_db,
-        "INSERT OR IGNORE INTO options(category, value)"
-        " SELECT DISTINCT 'dilution', dev_dilution FROM presets"
-        " WHERE dev_dilution != '' AND dev_dilution IS NOT NULL;",
-        NULL, NULL, NULL);
-    sqlite3_exec(g_db, "CREATE TABLE presets_new" PRESETS_TABLE, NULL, NULL, NULL);
-    sqlite3_exec(g_db,
-        "INSERT OR IGNORE INTO presets_new"
-        " (name, film_id, iso_id, iso_used_id, developer_id, dilution_id,"
-        "  dev_time, dev_every, dev_for, stop_time, fix_time, fix_every, fix_for)"
-        " SELECT p.name,"
-        "  (SELECT id FROM options WHERE category='film' AND value=p.dev_film),"
-        "  (SELECT id FROM options WHERE category='iso' AND value=p.dev_iso),"
-        "  (SELECT id FROM options WHERE category='iso' AND value=p.dev_iso_used),"
-        "  (SELECT id FROM options WHERE category='developer' AND value=p.dev_developer),"
-        "  (SELECT id FROM options WHERE category='dilution' AND value=p.dev_dilution),"
-        "  CAST(COALESCE(p.dev_hh,'0') AS INTEGER)*3600"
-        "   + CAST(COALESCE(p.dev_mm,'0') AS INTEGER)*60"
-        "   + CAST(COALESCE(p.dev_ss,'0') AS INTEGER),"
-        "  CAST(COALESCE(p.dev_every,'0') AS INTEGER),"
-        "  CAST(COALESCE(p.dev_for,'10') AS INTEGER),"
-        "  CAST(COALESCE(p.stop_hh,'0') AS INTEGER)*3600"
-        "   + CAST(COALESCE(p.stop_mm,'0') AS INTEGER)*60"
-        "   + CAST(COALESCE(p.stop_ss,'0') AS INTEGER),"
-        "  CAST(COALESCE(p.fix_hh,'0') AS INTEGER)*3600"
-        "   + CAST(COALESCE(p.fix_mm,'0') AS INTEGER)*60"
-        "   + CAST(COALESCE(p.fix_ss,'0') AS INTEGER),"
-        "  CAST(COALESCE(p.fix_every,'0') AS INTEGER),"
-        "  CAST(COALESCE(p.fix_for,'10') AS INTEGER)"
-        " FROM presets p;", NULL, NULL, NULL);
-    sqlite3_exec(g_db, "DROP TABLE presets;", NULL, NULL, NULL);
-    sqlite3_exec(g_db, "ALTER TABLE presets_new RENAME TO presets;", NULL, NULL, NULL);
-}
-
-/* uklady sprzed PRAGMA user_version, rozpoznawane po tabelach/kolumnach */
-static void
-UpgradeUnversioned(void)
-{
-    int user_lists = db_table_exists("user_lists");
-    int old_presets = db_column_exists("presets", "dev_hh");
-
-    if (!user_lists && !old_presets)
-        return;
-    sqlite3_exec(g_db, "BEGIN;", NULL, NULL, NULL);
-    sqlite3_exec(g_db, "CREATE TABLE IF NOT EXISTS options" OPTIONS_TABLE, NULL, NULL, NULL);
-    if (user_lists) {
-        sqlite3_exec(g_db,
-            "INSERT OR IGNORE INTO options(category, value)"
-            " SELECT category, item FROM user_lists;", NULL, NULL, NULL);
-        sqlite3_exec(g_db, "DROP TABLE user_lists;", NULL, NULL, NULL);
-    }
-    if (old_presets)
-        MigrateFromOldSchema();
-    sqlite3_exec(g_db, "COMMIT;", NULL, NULL, NULL);
-}
-
-static void
 OpenDatabase(void)
 {
     const char *home = getenv("HOME");
-    char app_dir[1024], db_path[1040];
+    char db_path[1040];
 
-    snprintf(app_dir, sizeof(app_dir), "%s/.7a", home ? home : ".");
-    mkdir(app_dir, 0700);
-    snprintf(db_path, sizeof(db_path), "%s/film.db", app_dir);
-    if (sqlite3_open(db_path, &g_db) != SQLITE_OK) {
-        fprintf(stderr, "7afilm: cannot open %s\n", db_path);
-        exit(1);
+    snprintf(db_path, sizeof(db_path), "%s/.7a/film.db", home ? home : ".");
+    if (sqlite3_open_v2(db_path, &g_db, SQLITE_OPEN_READWRITE, NULL) != SQLITE_OK) {
+        sqlite3_close(g_db);  /* uchwyt zwracany takze przy bledzie */
+        g_db = NULL;
+        return 0;
     }
     /* bez lookaside (~120 kB) - przy tak malej bazie nic nie daje */
     sqlite3_db_config(g_db, SQLITE_DBCONFIG_LOOKASIDE, NULL, 0, 0);
-    sqlite3_exec(g_db, "PRAGMA journal_mode=WAL;", NULL, NULL, NULL);
     sqlite3_exec(g_db, "PRAGMA busy_timeout=5000;", NULL, NULL, NULL);
-    sqlite3_exec(g_db, "PRAGMA foreign_keys=ON;", NULL, NULL, NULL);
-
-    if (db_user_version() == 0)
-        UpgradeUnversioned();
-    if (db_migrate(film_migrations,
-                   (int) (sizeof(film_migrations) / sizeof(film_migrations[0]))) != 0)
-        exit(1);
+    return 1;
 }
 
-static int
-ExecOption(const char *sql, const char *a, const char *b, const char *c)
-{
-    sqlite3_stmt *stmt;
-    int rc;
-
-    if (sqlite3_prepare_v2(g_db, sql, -1, &stmt, NULL) != SQLITE_OK)
-        return 0;
-    sqlite3_bind_text(stmt, 1, a, -1, SQLITE_TRANSIENT);
-    sqlite3_bind_text(stmt, 2, b, -1, SQLITE_TRANSIENT);
-    if (c)
-        sqlite3_bind_text(stmt, 3, c, -1, SQLITE_TRANSIENT);
-    rc = sqlite3_step(stmt);
-    sqlite3_finalize(stmt);
-    return rc == SQLITE_DONE;
-}
-
-static void
-SaveOption(const char *category, const char *item)
-{
-    ExecOption("INSERT OR IGNORE INTO options (category, value) VALUES (?1, ?2);",
-               category, item, NULL);
-}
-
-/* presety trzymaja id, wiec zmiana nazwy opcji "przenosi sie" sama */
-static int
-RenameOption(const char *category, const char *old_val, const char *new_val)
-{
-    return ExecOption("UPDATE options SET value=?1 WHERE category=?2 AND value=?3;",
-                      new_val, category, old_val);
-}
-
-static void
-DeleteOption(const char *category, const char *item)
-{
-    ExecOption("DELETE FROM options WHERE category=?1 AND value=?2;", category, item, NULL);
-}
-
-static sqlite3_int64
-UpsertOption(const char *category, const char *value)
-{
-    sqlite3_stmt *stmt;
-    sqlite3_int64 id = -1;
-
-    if (!value || !value[0])
-        return -1;
-    SaveOption(category, value);
-    if (sqlite3_prepare_v2(g_db, "SELECT id FROM options WHERE category=?1 AND value=?2;",
-                           -1, &stmt, NULL) == SQLITE_OK) {
-        sqlite3_bind_text(stmt, 1, category, -1, SQLITE_STATIC);
-        sqlite3_bind_text(stmt, 2, value, -1, SQLITE_TRANSIENT);
-        if (sqlite3_step(stmt) == SQLITE_ROW)
-            id = sqlite3_column_int64(stmt, 0);
-        sqlite3_finalize(stmt);
-    }
-    return id;
-}
-
-static void
-SeedOptionsIfEmpty(void)
-{
-    sqlite3_stmt *stmt;
-    int count = 0, i;
-
-    if (sqlite3_prepare_v2(g_db, "SELECT COUNT(*) FROM options;", -1, &stmt, NULL) != SQLITE_OK)
-        return;
-    if (sqlite3_step(stmt) == SQLITE_ROW)
-        count = sqlite3_column_int(stmt, 0);
-    sqlite3_finalize(stmt);
-    if (count > 0)
-        return;
-    for (i = 0; film_options[i]; i++) SaveOption("film", film_options[i]);
-    for (i = 0; iso_options[i]; i++) SaveOption("iso", iso_options[i]);
-    for (i = 0; dev_options[i]; i++) SaveOption("developer", dev_options[i]);
-    for (i = 0; dil_options[i]; i++) SaveOption("dilution", dil_options[i]);
-}
-
-static void
-LoadOptions(void)
-{
-    DynList *lists[] = { &g_films, &g_isos, &g_devs, &g_dils };
-    sqlite3_stmt *stmt;
-    size_t i;
-
-    if (sqlite3_prepare_v2(g_db, "SELECT category, value FROM options ORDER BY id;",
-                           -1, &stmt, NULL) != SQLITE_OK)
-        return;
-    while (sqlite3_step(stmt) == SQLITE_ROW) {
-        const char *cat = db_col_str(stmt, 0);
-
-        for (i = 0; i < sizeof(lists) / sizeof(lists[0]); i++)
-            if (strcmp(cat, lists[i]->category) == 0)
-                dynlist_add(lists[i], db_col_str(stmt, 1));
-    }
-    sqlite3_finalize(stmt);
-}
-
-/* cala lista w pamieci - tylko po akcji uzytkownika, nigdy per klatke */
+/* cala lista w pamieci - tylko na starcie, nigdy per klatke */
 static void
 LoadPresetList(void)
 {
     sqlite3_stmt *stmt;
 
     g_preset_count = 0;
-    if (sqlite3_prepare_v2(g_db, "SELECT id, name FROM presets ORDER BY name COLLATE NOCASE;",
-                           -1, &stmt, NULL) != SQLITE_OK)
+    if (!g_db || sqlite3_prepare_v2(g_db, "SELECT id, name FROM presets ORDER BY name COLLATE NOCASE;",
+                                    -1, &stmt, NULL) != SQLITE_OK)
         return;
     while (sqlite3_step(stmt) == SQLITE_ROW) {
         if (g_preset_count >= g_preset_cap) {
@@ -893,194 +367,39 @@ LoadPresetList(void)
     ClampPresetScroll();
 }
 
-static void
-DeletePreset(sqlite3_int64 id)
+/* wartosci z bazy pisanej przez inny program - przyciete do zakresu */
+static int
+ColumnClamped(sqlite3_stmt *stmt, int col, int max)
 {
-    sqlite3_stmt *stmt;
+    int v = sqlite3_column_int(stmt, col);
 
-    if (sqlite3_prepare_v2(g_db, "DELETE FROM presets WHERE id=?1;", -1, &stmt, NULL) != SQLITE_OK)
-        return;
-    sqlite3_bind_int64(stmt, 1, id);
-    sqlite3_step(stmt);
-    sqlite3_finalize(stmt);
-    if (g_preset_loaded_id == id)
-        g_preset_loaded_id = -1;
-    LoadPresetList();
-    snprintf(g_status, sizeof(g_status), "Preset deleted.");
+    return v < 0 ? 0 : v > max ? max : v;
 }
 
-static void
+static int
 LoadPresetIntoTimers(sqlite3_int64 id)
 {
     sqlite3_stmt *stmt;
     CountdownTimer *dev = &g_timers[0], *stop = &g_timers[1], *fix = &g_timers[2];
+    int ok = 0;
 
     if (sqlite3_prepare_v2(g_db,
-            "SELECT f.value, i.value, iu.value, d.value, dil.value,"
-            "       p.dev_time, p.dev_every, p.dev_for,"
-            "       p.stop_time,"
-            "       p.fix_time, p.fix_every, p.fix_for"
-            " FROM presets p"
-            " LEFT JOIN options f   ON f.id   = p.film_id"
-            " LEFT JOIN options i   ON i.id   = p.iso_id"
-            " LEFT JOIN options iu  ON iu.id  = p.iso_used_id"
-            " LEFT JOIN options d   ON d.id   = p.developer_id"
-            " LEFT JOIN options dil ON dil.id = p.dilution_id"
-            " WHERE p.id=?1;", -1, &stmt, NULL) != SQLITE_OK)
-        return;
+            "SELECT dev_time, dev_every, dev_for, stop_time, fix_time, fix_every, fix_for"
+            " FROM presets WHERE id=?1;", -1, &stmt, NULL) != SQLITE_OK)
+        return 0;
     sqlite3_bind_int64(stmt, 1, id);
     if (sqlite3_step(stmt) == SQLITE_ROW) {
-        snprintf(dev->film_buf, sizeof(dev->film_buf), "%s", db_col_str(stmt, 0));
-        snprintf(dev->iso_buf, sizeof(dev->iso_buf), "%s", db_col_str(stmt, 1));
-        snprintf(dev->iso_used_buf, sizeof(dev->iso_used_buf), "%s", db_col_str(stmt, 2));
-        snprintf(dev->dev_name_buf, sizeof(dev->dev_name_buf), "%s", db_col_str(stmt, 3));
-        snprintf(dev->dilution_buf, sizeof(dev->dilution_buf), "%s", db_col_str(stmt, 4));
-        SetTimerTime(dev, sqlite3_column_int(stmt, 5));
-        snprintf(dev->alarm_buf, sizeof(dev->alarm_buf), "%d", sqlite3_column_int(stmt, 6));
-        snprintf(dev->alarm_dur_buf, sizeof(dev->alarm_dur_buf), "%d", sqlite3_column_int(stmt, 7));
-        SetTimerTime(stop, sqlite3_column_int(stmt, 8));
-        SetTimerTime(fix, sqlite3_column_int(stmt, 9));
-        snprintf(fix->alarm_buf, sizeof(fix->alarm_buf), "%d", sqlite3_column_int(stmt, 10));
-        snprintf(fix->alarm_dur_buf, sizeof(fix->alarm_dur_buf), "%d", sqlite3_column_int(stmt, 11));
-        dev->alarm_cur = dev->dur_cur = fix->alarm_cur = fix->dur_cur = 0;
+        dev->set = ColumnClamped(stmt, 0, MAX_SECS);
+        dev->alarm_every = ColumnClamped(stmt, 1, MAX_ALARM_SECS);
+        dev->alarm_for = ColumnClamped(stmt, 2, MAX_ALARM_SECS);
+        stop->set = ColumnClamped(stmt, 3, MAX_SECS);
+        fix->set = ColumnClamped(stmt, 4, MAX_SECS);
+        fix->alarm_every = ColumnClamped(stmt, 5, MAX_ALARM_SECS);
+        fix->alarm_for = ColumnClamped(stmt, 6, MAX_ALARM_SECS);
+        ok = 1;
     }
     sqlite3_finalize(stmt);
-    sync_dropdown_indices();
-}
-
-static void
-BuildPresetName(char *out, size_t outsz, const char *film, const char *iso_nom,
-                const char *iso_used, const char *developer, const char *dilution)
-{
-    char full[256];
-    size_t len;
-
-    if (outsz == 0)
-        return;
-    if (!iso_nom || !iso_nom[0]) iso_nom = "?";
-    if (!iso_used || !iso_used[0]) iso_used = iso_nom;
-    if (strcmp(iso_nom, iso_used) == 0)
-        snprintf(full, sizeof(full), "%s %s %s %s", film, iso_nom, developer, dilution);
-    else
-        snprintf(full, sizeof(full), "%s [%s @ %s] %s %s", film, iso_nom, iso_used, developer, dilution);
-
-    /* obciecie nigdy w srodku znaku UTF-8 */
-    len = strlen(full);
-    if (len >= outsz) {
-        len = outsz - 1;
-        while (len > 0 && ((unsigned char) full[len] & 0xC0) == 0x80)
-            len--;
-    }
-    memcpy(out, full, len);
-    out[len] = '\0';
-}
-
-static void
-AutoUpdatePresetName(void)
-{
-    CountdownTimer *dev = &g_timers[0];
-
-    BuildPresetName(g_preset_name, sizeof(g_preset_name), dev->film_buf, dev->iso_buf,
-                    dev->iso_used_buf, dev->dev_name_buf, dev->dilution_buf);
-}
-
-static int
-hms_to_secs(const CountdownTimer *t)
-{
-    return (int) strtol(t->hh_buf, NULL, 10) * 3600
-         + (int) strtol(t->mm_buf, NULL, 10) * 60
-         + (int) strtol(t->ss_buf, NULL, 10);
-}
-
-/* ?1 nazwa, ?2..?6 id opcji, ?7..?13 czasy/alarmy - wspolne dla obu zapytan */
-static void
-BindPreset(sqlite3_stmt *stmt, const char *name, const sqlite3_int64 ids[5])
-{
-    CountdownTimer *dev = &g_timers[0], *stop = &g_timers[1], *fix = &g_timers[2];
-    int i;
-
-    sqlite3_bind_text(stmt, 1, name, -1, SQLITE_TRANSIENT);
-    for (i = 0; i < 5; i++)
-        db_bind_id(stmt, 2 + i, ids[i]);
-    sqlite3_bind_int(stmt, 7, hms_to_secs(dev));
-    sqlite3_bind_int(stmt, 8, (int) strtol(dev->alarm_buf, NULL, 10));
-    sqlite3_bind_int(stmt, 9, (int) strtol(dev->alarm_dur_buf, NULL, 10));
-    sqlite3_bind_int(stmt, 10, hms_to_secs(stop));
-    sqlite3_bind_int(stmt, 11, hms_to_secs(fix));
-    sqlite3_bind_int(stmt, 12, (int) strtol(fix->alarm_buf, NULL, 10));
-    sqlite3_bind_int(stmt, 13, (int) strtol(fix->alarm_dur_buf, NULL, 10));
-}
-
-static int
-PresetIdentical(const char *name, const sqlite3_int64 ids[5])
-{
-    sqlite3_stmt *stmt;
-    int same;
-
-    if (sqlite3_prepare_v2(g_db,
-            "SELECT 1 FROM presets"
-            " WHERE name=?1 COLLATE NOCASE"
-            "   AND film_id IS ?2 AND iso_id IS ?3"
-            "   AND iso_used_id IS ?4 AND developer_id IS ?5 AND dilution_id IS ?6"
-            "   AND dev_time=?7 AND dev_every=?8 AND dev_for=?9"
-            "   AND stop_time=?10"
-            "   AND fix_time=?11 AND fix_every=?12 AND fix_for=?13",
-            -1, &stmt, NULL) != SQLITE_OK)
-        return 0;
-    BindPreset(stmt, name, ids);
-    same = (sqlite3_step(stmt) == SQLITE_ROW);
-    sqlite3_finalize(stmt);
-    return same;
-}
-
-static void
-SavePreset(void)
-{
-    sqlite3_stmt *stmt;
-    CountdownTimer *dev = &g_timers[0];
-    char name[PRESET_NAME_LEN];
-    sqlite3_int64 ids[5];
-
-    if (AnyTimerRunning()) {
-        ShowMessage("Stop all timers before saving.");
-        return;
-    }
-    BuildPresetName(name, sizeof(name), dev->film_buf, dev->iso_buf,
-                    dev->iso_used_buf, dev->dev_name_buf, dev->dilution_buf);
-    if (name[0] == '\0') {
-        snprintf(g_status, sizeof(g_status), "Set film, developer and dilution first.");
-        return;
-    }
-    ids[0] = UpsertOption("film", dev->film_buf);
-    ids[1] = UpsertOption("iso", dev->iso_buf);
-    ids[2] = UpsertOption("iso", dev->iso_used_buf);
-    ids[3] = UpsertOption("developer", dev->dev_name_buf);
-    ids[4] = UpsertOption("dilution", dev->dilution_buf);
-
-    if (PresetIdentical(name, ids)) {
-        snprintf(g_status, sizeof(g_status), "No changes: %s", name);
-        return;
-    }
-    if (sqlite3_prepare_v2(g_db,
-            "INSERT OR REPLACE INTO presets"
-            " (id, name, film_id, iso_id, iso_used_id, developer_id, dilution_id,"
-            "  dev_time, dev_every, dev_for,"
-            "  stop_time,"
-            "  fix_time, fix_every, fix_for)"
-            " VALUES("
-            "  (SELECT id FROM presets WHERE name=?1 COLLATE NOCASE),"
-            "  ?1,?2,?3,?4,?5,?6,"
-            "  ?7,?8,?9,"
-            "  ?10,"
-            "  ?11,?12,?13);",
-            -1, &stmt, NULL) != SQLITE_OK)
-        return;
-    BindPreset(stmt, name, ids);
-    sqlite3_step(stmt);
-    sqlite3_finalize(stmt);
-
-    LoadPresetList();
-    snprintf(g_status, sizeof(g_status), "Saved: %s", name);
+    return ok;
 }
 
 /* -------------------------------------------------------------------- */
@@ -1159,21 +478,16 @@ ProcessTimers(void)
 }
 
 /* -------------------------------------------------------------------- */
-/* UI - wspolne wiersze                                                  */
+/* Zakladki                                                              */
 /* -------------------------------------------------------------------- */
 
 static UiBoxStyle g_style;
 static UiBoxStyle g_open_style;  /* box "main" pod zakladkami: bez ramki */
-static CountdownTimer g_defaults[TIMER_COUNT];  /* Config -> Defaults, tylko HH/MM/SS */
 
 static void
 LabelColWidth(UiCtx *ctx)
 {
-    static const char *labels[] = {
-        "Development", "Stop bath", "Dev alarm", "Fix alarm", "Developer",
-        "Dilution", "Base time", "Actual temp", "Temperature", "ISO used",
-        "Volume ml", "Developers", NULL
-    };
+    static const char *labels[] = { "Development", "Stop bath", "Fix", "Preset", NULL };
     int i, w;
 
     g_label_w = 0;
@@ -1197,192 +511,10 @@ RowLabel(UiCtx *ctx, UiBox *box, const char *label)
     return rest;
 }
 
-/* przycisk na szerokosc etykiety od r->x, r->x przesuwa za niego */
-static int
-RowButton(UiCtx *ctx, UiRect *r, const char *label)
-{
-    UiRect b = { r->x, r->y, ui_button_width(ctx, label), r->h };
-
-    r->x += b.w + COL_GAP;
-    return ui_button(ctx, b, label);
-}
-
-/* lista rozwijana: pole + lista rysowana NA WIERZCHU w DrawDropdownList
- * (jak priorytet w 7atodo.c) - bez prawdziwego popupu/grabu; dopoki lista
- * jest otwarta, mysz pod nia jest zablokowana (ui_set_mouse_blocked) */
-static struct {
-    const DynList *dl;  /* NULL = zamknieta */
-    int *idx;
-    UiRect anchor;
-    UiRect list;        /* z ostatniej klatki, dla kolka myszy */
-    int scroll;
-    int skip_click;     /* klik otwierajacy nie zamyka listy w tej samej klatce */
-    int *picked;        /* wlasnie wybrany idx -> Dropdown zwroci 1 */
-} g_dd;
-
-static void
-DropdownClose(void)
-{
-    g_dd.dl = NULL;
-    g_dd.idx = NULL;
-}
-
-static int
-Dropdown(UiCtx *ctx, UiRect r, const DynList *dl, int *idx)
-{
-    UiRect txt = { r.x + 4, r.y, r.w - ARROW_W - 8, r.h };
-    UiRect mark = { r.x + r.w - ARROW_W, r.y, ARROW_W, r.h };
-
-    if (*idx < 0 || *idx >= dl->count)
-        *idx = 0;
-    if (ui_button(ctx, r, "") && dl->count > 0) {
-        g_dd.dl = dl;
-        g_dd.idx = idx;
-        g_dd.anchor = r;
-        g_dd.scroll = *idx - DD_MAX_ROWS / 2;
-        g_dd.skip_click = 1;
-    }
-    ui_label_ellipsis(ctx, txt, dl->count > 0 ? dl->items[*idx] : "(empty)");
-    /* znacznik dropdownu: w dol = zamknieta, w gore = ta lista jest
-     * wlasnie otwarta */
-    ui_draw_dropdown_arrow(ctx, mark, g_dd.idx == idx ? UI_ARROW_UP : UI_ARROW_DOWN);
-    if (g_dd.picked == idx) {
-        g_dd.picked = NULL;
-        return 1;
-    }
-    return 0;
-}
-
-static void
-DropdownScroll(int delta)
-{
-    int max = g_dd.dl->count - DD_MAX_ROWS;
-
-    g_dd.scroll += delta;
-    if (g_dd.scroll > max)
-        g_dd.scroll = max;
-    if (g_dd.scroll < 0)
-        g_dd.scroll = 0;
-}
-
-/* wolane na koncu klatki, po odblokowaniu myszy */
-static void
-DrawDropdownList(UiCtx *ctx, int win_h)
-{
-    UiRect list, row, lbl;
-    int rows, i, mx, my;
-
-    if (!g_dd.dl)
-        return;
-    ui_mouse_state(ctx, &mx, &my, NULL);
-    rows = g_dd.dl->count < DD_MAX_ROWS ? g_dd.dl->count : DD_MAX_ROWS;
-    if (rows <= 0) {
-        DropdownClose();
-        return;
-    }
-    DropdownScroll(0);
-    list = (UiRect){ g_dd.anchor.x, g_dd.anchor.y + g_dd.anchor.h, g_dd.anchor.w, rows * ROW_H + 2 };
-    if (list.y + list.h > win_h)
-        list.y = g_dd.anchor.y - list.h;
-    if (list.y < UI_WINDOW_FRAME_W)
-        list.y = UI_WINDOW_FRAME_W;
-    g_dd.list = list;
-    ui_fill_rect(ctx, list, ui_theme_box_bg(ctx));
-    ui_draw_border(ctx, list, 1, ui_theme_line_fg(ctx));
-    for (i = 0; i < rows; i++) {
-        int item = g_dd.scroll + i;
-
-        row = (UiRect){ list.x + 1, list.y + 1 + i * ROW_H, list.w - 2, ROW_H };
-        if (mx >= row.x && mx < row.x + row.w && my >= row.y && my < row.y + row.h)
-            ui_fill_rect(ctx, row, ui_theme_accent(ctx));  /* hover, jak ui_button */
-        else if (item == *g_dd.idx)
-            ui_fill_rect(ctx, row, ui_theme_bar_active_bg(ctx));
-        lbl = (UiRect){ row.x + 4, row.y, row.w - 8, row.h };
-        ui_label_ellipsis(ctx, lbl, g_dd.dl->items[item]);
-        /* klik otwierajacy moze lezec pod lista (lista przesunieta w gore) */
-        if (!g_dd.skip_click && ui_hit_test(ctx, row)) {
-            *g_dd.idx = item;
-            g_dd.picked = g_dd.idx;
-            DropdownClose();
-            return;
-        }
-    }
-    if (!g_dd.skip_click && ui_hit_test(ctx, (UiRect){ 0, 0, 32767, 32767 }))
-        DropdownClose();
-    g_dd.skip_click = 0;
-}
-
-/* pole liczbowe; Up/Down zmienia wartosc o 1 w zakresie 0..max */
-static int
-DigitField(UiCtx *ctx, UiRect r, char *buf, int cap, int *cur, long max, int pad)
-{
-    int delta = ui_textbox_key(ctx, buf, XK_Up) - ui_textbox_key(ctx, buf, XK_Down);
-
-    if (delta) {
-        long v = strtol(buf, NULL, 10) + delta;
-
-        if (v < 0) v = 0;
-        if (v > max) v = max;
-        snprintf(buf, (size_t) cap, pad ? "%02ld" : "%ld", v);
-        *cur = (int) strlen(buf);
-    }
-    return ui_textbox_digits(ctx, r, buf, cap, cur) || delta;
-}
-
-static int
-FieldWidth(UiCtx *ctx)
-{
-    return ui_text_width(ctx, "0000") + 10;
-}
-
-static void
-TimeRow(UiCtx *ctx, UiBox *box, const char *label, CountdownTimer *t)
-{
-    static const long max[3] = { 999, 59, 59 };
-    char *bufs[3] = { t->hh_buf, t->mm_buf, t->ss_buf };
-    UiRect r = RowLabel(ctx, box, label);
-    int fw = FieldWidth(ctx), sep = ui_text_width(ctx, ":") + 6;
-    int i, changed = 0;
-
-    for (i = 0; i < 3; i++) {
-        UiRect f = { r.x + i * (fw + sep), r.y, fw, r.h };
-        UiRect s = { f.x + fw, r.y, sep, r.h };
-
-        changed |= DigitField(ctx, f, bufs[i], i == 0 ? 4 : 3, &t->hms_cur[i], max[i], 1);
-        if (i < 2)
-            ui_label_centered(ctx, s, ":");
-    }
-    /* reczna zmiana czasu wygrywa z przywracaniem czasu przez Reset */
-    if (changed && !t->running)
-        t->total = 0;
-}
-
-static void
-AlarmRow(UiCtx *ctx, UiBox *box, const char *label, CountdownTimer *t)
-{
-    UiRect r = RowLabel(ctx, box, label);
-    int fw = FieldWidth(ctx), lw = ui_text_width(ctx, "Every") + 8;
-    UiRect l1 = { r.x, r.y, lw, r.h };
-    UiRect f1 = { l1.x + lw, r.y, fw, r.h };
-    UiRect l2 = { f1.x + fw + 12, r.y, lw, r.h };
-    UiRect f2 = { l2.x + lw, r.y, fw, r.h };
-    UiRect u = { f2.x + fw + 4, r.y, ui_text_width(ctx, "s") + 4, r.h };
-
-    ui_label(ctx, l1, "Every");
-    DigitField(ctx, f1, t->alarm_buf, 5, &t->alarm_cur, 9999, 0);
-    ui_label(ctx, l2, "For");
-    DigitField(ctx, f2, t->alarm_dur_buf, 4, &t->dur_cur, 999, 0);
-    ui_label(ctx, u, "s");
-}
-
-/* -------------------------------------------------------------------- */
-/* Zakladki                                                              */
-/* -------------------------------------------------------------------- */
-
 static void
 DrawAlarmMarks(UiCtx *ctx, UiRect r, const CountdownTimer *t, int total)
 {
-    int interval = (int) strtol(t->alarm_buf, NULL, 10);
+    int interval = t->alarm_every;
     int m;
 
     if (!t->has_alarm || interval <= 0 || total <= 0 || total / interval > r.w / 3)
@@ -1432,14 +564,14 @@ DrawTimerTab(UiCtx *ctx, UiBox *box, UiRect bar)
     }
 
     r = ui_box_next_rect(box, ROW_H);
-    ui_label_ellipsis(ctx, r, "Select a preset in the Database tab.");
+    ui_label_ellipsis(ctx, r, "Select a preset in the Presets tab.");
     r = RowLabel(ctx, box, "Preset");
     ui_label_ellipsis(ctx, r, LoadedPresetName());
 
     for (i = 0; i < TIMER_COUNT; i++) {
         CountdownTimer *t = &g_timers[i];
         int started = t->running || t->total > 0;
-        int secs = started ? t->remaining : hms_to_secs(t);
+        int secs = started ? t->remaining : t->set;
         int total = started ? t->total : secs;
         double frac = total > 0 ? (double) (total - secs) / total : 0.0;
 
@@ -1448,10 +580,6 @@ DrawTimerTab(UiCtx *ctx, UiBox *box, UiRect bar)
         ui_meter(ctx, r, frac, txt);
         DrawAlarmMarks(ctx, r, t, total);
     }
-
-    r = RowLabel(ctx, box, "Temperature");
-    snprintf(txt, sizeof(txt), "%s C", g_temp_buf);
-    ui_label(ctx, r, txt);
 }
 
 /* Kropki stron na torze scrollbara listy presetow - przeniesione z
@@ -1532,358 +660,144 @@ DrawPresetScrollbar(UiCtx *ctx, UiRect sb)
         DrawPresetDots(ctx, track_r);
 }
 
-/* bottom = dolna krawedz tresci boxa po dopelnieniu w Draw - lista ma
- * tyle wierszy, ile sie zmiesci do niej (co najmniej MIN_VISIBLE_PRESETS),
- * a scrollbar siega do niej. Wiersze nie wychodza poza bottom, wiec
- * naturalna wysokosc boxa nie przekracza dopelnionej. */
+/* Klik w wiersz wczytuje i zaznacza preset - PRZED rysowaniem wierszy
+ * (wzorzec "najpierw stan", jak UpdateSelection w utils/7arss.c).
+ * Geometria z g_preset_list_r poprzedniej klatki, bez kolumny
+ * scrollbara - klik strzalki nie wczytuje wiersza obok. */
+static void
+UpdatePresetSelection(UiCtx *ctx)
+{
+    sqlite3_int64 load_id = -1;
+    int i;
+
+    for (i = 0; i < g_visible_presets && g_preset_scroll + i < g_preset_count; i++) {
+        UiRect r = { g_preset_list_r.x, g_preset_list_r.y + i * (ROW_H + ROW_GAP),
+                     g_preset_list_r.w - SCROLLBAR_W - COL_GAP, ROW_H };
+
+        if (ui_hit_test(ctx, r))
+            load_id = g_presets[g_preset_scroll + i].id;
+    }
+    if (load_id < 0 || load_id == g_preset_loaded_id)
+        return;
+    if (AnyTimerRunning()) {
+        ShowMessage("Stop all timers before loading a preset.");
+        return;
+    }
+    ResetWorkflow();
+    if (LoadPresetIntoTimers(load_id)) {
+        g_preset_loaded_id = load_id;
+        snprintf(g_status, sizeof(g_status), "Loaded preset.");
+    } else {
+        snprintf(g_status, sizeof(g_status), "Could not load preset.");
+    }
+}
+
+/* Lista presetow w zwyklym boxie z ramka (jak lista w 7arss/7atube)
+ * wewnatrz "main", na cale jego wnetrze do bottom (dol tresci "main").
+ * Box ma tyle wierszy, ile sie zmiesci (co najmniej MIN_VISIBLE_PRESETS),
+ * scrollbar po prawej na cala wysokosc tresci. Zaznaczony (wczytany) i
+ * pod myszka wiersz = wypelnienie accent, jak w 7arss. */
 static void
 DrawPresetList(UiCtx *ctx, UiBox *box, int bottom)
 {
-    sqlite3_int64 load_id = -1;
-    UiRect first = { 0, 0, 0, 0 }, row = first;
-    int i, mx, my;
+    UiBoxStyle ls = g_style;
+    UiBox *lb;
+    UiRect r;
+    int top = TAB_H + g_open_style.margin_t + g_open_style.padding_t;
+    int content_bottom, content_h, fit, list_h, i, mx, my;
 
+    UpdatePresetSelection(ctx);
     ui_mouse_state(ctx, &mx, &my, NULL);
+    ls.transparent = 0;  /* zwykly box z tlem boxBackground, nie przezroczysty jak g_style */
+    ls.margin_l = ls.margin_r = ls.margin_t = ls.margin_b = 0;
+
+    r = ui_box_next_rect(box, bottom > top ? bottom - top : 0);
+    content_bottom = r.y + r.h - ls.border_w - ls.padding_b;
+    lb = ui_box_begin(ctx, "presets", r.x, r.y, r.w, &ls);
     for (i = 0; i < g_visible_presets; i++) {
+        UiRect row = ui_box_next_rect(lb, ROW_H);
         int idx;
-        UiRect name;
 
-        row = ui_box_next_rect(box, ROW_H);
         if (i == 0) {
-            int fit = (bottom - row.y + ROW_GAP) / (ROW_H + ROW_GAP);
-            int list_h;
-            UiRect sb_r;
-
+            content_h = content_bottom - row.y;
+            fit = (content_h + ROW_GAP) / (ROW_H + ROW_GAP);
             g_visible_presets = fit > MIN_VISIBLE_PRESETS ? fit : MIN_VISIBLE_PRESETS;
             ClampPresetScroll();
             list_h = g_visible_presets * ROW_H + (g_visible_presets - 1) * ROW_GAP;
-            /* scrollbar na prawo od wierszy, na cala wysokosc boxa */
-            sb_r = (UiRect){ row.x + row.w - SCROLLBAR_W, row.y, SCROLLBAR_W,
-                             bottom - row.y > list_h ? bottom - row.y : list_h };
-            DrawPresetScrollbar(ctx, sb_r);
-            first = row;
+            DrawPresetScrollbar(ctx, (UiRect){ row.x + row.w - SCROLLBAR_W, row.y, SCROLLBAR_W,
+                                               content_h > list_h ? content_h : list_h });
+            g_preset_list_r = (UiRect){ row.x, row.y, row.w, list_h };
         }
         idx = g_preset_scroll + i;
         row.w -= SCROLLBAR_W + COL_GAP;
         if (idx >= g_preset_count) {
-            if (i == 0)
-                ui_label(ctx, row, "(no saved presets)");
+            if (g_preset_count == 0 && i == 0)
+                ui_label(ctx, row, "(no presets - create them in 7afilm-tui)");
             continue;
         }
-        name = row;
-        /* hover jak wiersze listy rozwijanej - widac, ze wiersz jest
-         * klikalny; nie pod otwarta lista rozwijana (mysz zablokowana) */
-        if (!g_dd.dl && mx >= name.x && mx < name.x + name.w &&
-            my >= name.y && my < name.y + name.h)
-            ui_fill_rect(ctx, name, ui_theme_accent(ctx));
-        else if (g_presets[idx].id == g_preset_loaded_id)
-            ui_fill_rect(ctx, name, ui_theme_bar_active_bg(ctx));
-        if (ui_hit_test(ctx, name))
-            load_id = g_presets[idx].id;
-        name.x += 4;
-        name.w -= 8;
-        ui_label_ellipsis(ctx, name, g_presets[idx].name);
+        if (g_presets[idx].id == g_preset_loaded_id ||
+            (mx >= row.x && mx < row.x + row.w && my >= row.y && my < row.y + row.h))
+            ui_fill_round_rect(ctx, row, ui_theme_accent(ctx));
+        ui_label_ellipsis(ctx, (UiRect){ row.x + UI_CELL_PAD, row.y,
+                                         row.w - 2 * UI_CELL_PAD, row.h },
+                          g_presets[idx].name);
     }
-    g_preset_list_r = (UiRect){ first.x, first.y, first.w, row.y + row.h - first.y };
-
-    if (load_id >= 0) {
-        if (AnyTimerRunning()) {
-            ShowMessage("Stop all timers before loading a preset.");
-            return;
-        }
-        ResetWorkflow();
-        LoadPresetIntoTimers(load_id);
-        g_preset_loaded_id = load_id;
-        snprintf(g_status, sizeof(g_status), "Loaded preset.");
-    }
+    /* dopelnienie do dolu "main", jak box w Draw */
+    r = ui_box_next_rect(lb, 0);
+    if (content_bottom - r.y - ls.gap > 0)
+        ui_box_next_rect(lb, content_bottom - r.y - ls.gap);
+    ui_box_end(lb);
 }
 
-/* zakladki z kilkoma sekcjami: zamyka box prev_id i otwiera box id
- * BOX_MARGIN pod nim. *y = y z ui_box_begin poprzedniego boxa (na starcie
- * TAB_H, jak "main" w Draw); wysokosc prev_id z ui_box_height zaraz po
- * ui_box_end - cache jest juz z TEJ klatki. Ostatni zwrocony box Draw
- * dopelnia do linii statusu. style nowego boxa - ui_box_begin go kopiuje */
-static UiBox *
-NextBox(UiCtx *ctx, UiBox *box, int *y, const char *prev_id, const char *id,
-        int win_w, const UiBoxStyle *style)
+/* cala tresc w boxie informacyjnym (tlo boxInfoBackground) wewnatrz
+ * "main" - zajmuje cale jego wnetrze, do bottom (dol tresci "main") */
+static void
+DrawHelpTab(UiCtx *ctx, UiBox *box, int bottom)
 {
-    ui_box_end(box);
-    *y += ui_box_height(ctx, prev_id) + BOX_MARGIN;
-    return ui_box_begin(ctx, id, 0, *y, win_w, style);
-}
-
-/* zamyka box id (ui_box_begin z y = *y) i zwraca wiersz przyciskow
- * BOX_MARGIN pod jego ramka; *y = y nastepnego boxa, ktorego margin_t
- * daje ten sam odstep pod przyciskami. Wysokosc z ui_box_height - jak w
- * NextBox, cache jest juz z TEJ klatki */
-static UiRect
-ButtonsBelow(UiCtx *ctx, UiBox *box, int *y, const char *id, int win_w)
-{
+    UiBoxStyle info = g_style;
+    UiBox *hb;
     UiRect r;
-
-    ui_box_end(box);
-    r.x = g_style.margin_l;
-    r.y = *y + g_style.margin_t + ui_box_height(ctx, id) + BOX_MARGIN;
-    r.w = win_w - g_style.margin_l - g_style.margin_r;
-    r.h = BTN_H;
-    *y = r.y + BTN_H;
-    return r;
-}
-
-/* dwa boxy: ustawienia presetu ("main", z zakladkami) | lista presetow -
- * lista w zwyklym boxie, nie zlana z zakladka, tuz nad paskiem z Remove,
- * ktory dziala na jej zaznaczony wiersz; Save/Remove w pasku */
-static UiBox *
-DrawDatabaseTab(UiCtx *ctx, UiBox *box, int win_w, UiRect bar)
-{
-    UiBoxStyle list_style;
-    UiRect r;
-    int locked = AnyTimerRunning(), ch = 0, y = TAB_H;
-
-    /* nazwa skladana automatycznie - pole wygladajace jak ui_textbox
-     * (tlo/obrys z textbox_impl w ui.c), ale bez fokusu i edycji */
-    AutoUpdatePresetName();
-    r = RowLabel(ctx, box, "Name");
-    ui_fill_round_rect(ctx, r, ui_theme_input_bg(ctx));
-    ui_draw_bevel(ctx, r, 1, ui_theme_line_fg(ctx), 1);
-    ui_draw_inner_bevel(ctx, r, 1, ui_theme_line_fg(ctx), ui_theme_input_bg(ctx), 1);
-    r.x += 4;
-    r.w -= 8;
-    ui_label_ellipsis(ctx, r, g_preset_name);
-
-    /* przy dzialajacym minutniku pola tylko do odczytu (tyk nadpisuje HH/MM/SS) */
-    if (locked)
-        ui_set_mouse_blocked(ctx, 1);
-    ch |= Dropdown(ctx, RowLabel(ctx, box, "Film"), &g_films, &g_film_idx);
-    ch |= Dropdown(ctx, RowLabel(ctx, box, "ISO"), &g_isos, &g_iso_nom_idx);
-    ch |= Dropdown(ctx, RowLabel(ctx, box, "ISO used"), &g_isos, &g_iso_used_idx);
-    ch |= Dropdown(ctx, RowLabel(ctx, box, "Developer"), &g_devs, &g_dev_idx);
-    ch |= Dropdown(ctx, RowLabel(ctx, box, "Dilution"), &g_dils, &g_dil_idx);
-    if (ch)
-        sync_bufs_from_indices();
-    TimeRow(ctx, box, "Development", &g_timers[0]);
-    AlarmRow(ctx, box, "Dev alarm", &g_timers[0]);
-    TimeRow(ctx, box, "Stop bath", &g_timers[1]);
-    TimeRow(ctx, box, "Fix", &g_timers[2]);
-    AlarmRow(ctx, box, "Fix alarm", &g_timers[2]);
-    if (locked)
-        ui_set_mouse_blocked(ctx, g_dd.dl != NULL);
-
-    /* lista w zwyklym (nieprzezroczystym) boxie - tlo boxBackground i
-     * pojedyncza ramka zamiast rowka */
-    list_style = g_style;
-    list_style.transparent = 0;
-    box = NextBox(ctx, box, &y, "main", "dblist", win_w, &list_style);
-    /* dol tresci boxa po dopelnieniu do paska w Draw */
-    DrawPresetList(ctx, box, bar.y - BOX_MARGIN - g_style.padding_b - g_style.border_w);
-
-    if (RowButton(ctx, &bar, "Save preset"))
-        SavePreset();
-    /* Remove tylko przy zaznaczonym (wczytanym) presecie - zastepuje
-     * przyciski "x" w wierszach listy; DeletePreset kasuje zaznaczenie,
-     * wiec przycisk znika w nastepnej klatce */
-    if (g_preset_loaded_id >= 0 && RowButton(ctx, &bar, "Remove"))
-        DeletePreset(g_preset_loaded_id);
-    return box;
-}
-
-static char calc_mm[3] = "09", calc_ss[3] = "30", calc_temp[4] = "24", calc_vol[6] = "500";
-static int calc_mm_cur, calc_ss_cur, calc_temp_cur, calc_vol_cur, calc_dil_idx;
-
-/* czas skompensowany: base / 2^((actual - base_temp) / 10) */
-static int
-CompensatedSecs(void)
-{
-    double base = strtol(calc_mm, NULL, 10) * 60 + strtol(calc_ss, NULL, 10);
-    double diff = (double) (strtol(calc_temp, NULL, 10) - strtol(g_temp_buf, NULL, 10));
-    double res = base / pow(2.0, diff / 10.0);
-
-    if (res > 999.0 * 3600.0)
-        res = 999.0 * 3600.0;
-    return (int) (res + 0.5);
-}
-
-static void
-DilutionText(char *out, size_t outsz, const char *dil, long vol)
-{
-    const char *colon = strchr(dil, ':');
-    long a, b, stock;
-
-    if (strcasecmp(dil, "Stock") == 0) {
-        snprintf(out, outsz, "Stock %ld ml, no water", vol);
-        return;
-    }
-    if (!colon) {
-        snprintf(out, outsz, "Unknown dilution");
-        return;
-    }
-    a = strtol(dil, NULL, 10);
-    b = strtol(colon + 1, NULL, 10);
-    if (a <= 0 || b < 0) {
-        snprintf(out, outsz, "Unknown dilution");
-        return;
-    }
-    stock = (vol * a + (a + b) / 2) / (a + b);
-    snprintf(out, outsz, "Stock %ld ml + water %ld ml", stock, vol - stock);
-}
-
-/* dwa boxy: kompensacja temperatury ("main", przycisk pod nim) |
- * rozcienczenie wywolywacza */
-static UiBox *
-DrawCalcTab(UiCtx *ctx, UiBox *box, int win_w)
-{
-    char txt[96];
-    UiRect r, f;
-    int fw = FieldWidth(ctx), secs, y = TAB_H;
-
-    r = ui_box_next_rect(box, ROW_H);
-    ui_label(ctx, r, "Temperature compensation");
-    r = RowLabel(ctx, box, "Base time");
-    f = (UiRect){ r.x, r.y, fw, r.h };
-    DigitField(ctx, f, calc_mm, sizeof(calc_mm), &calc_mm_cur, 99, 1);
-    f.x += fw + 4;
-    f.w = ui_text_width(ctx, ":") + 4;
-    ui_label(ctx, f, ":");
-    f = (UiRect){ f.x + f.w + 4, r.y, fw, r.h };
-    DigitField(ctx, f, calc_ss, sizeof(calc_ss), &calc_ss_cur, 59, 1);
-
-    r = RowLabel(ctx, box, "Base temp");
-    snprintf(txt, sizeof(txt), "%s C (Config)", g_temp_buf);
-    ui_label(ctx, r, txt);
-    r = RowLabel(ctx, box, "Actual temp");
-    f = (UiRect){ r.x, r.y, fw, r.h };
-    DigitField(ctx, f, calc_temp, sizeof(calc_temp), &calc_temp_cur, 99, 0);
-
-    secs = CompensatedSecs();
-    r = RowLabel(ctx, box, "Result");
-    snprintf(txt, sizeof(txt), "%02d:%02d:%02d", secs / 3600, (secs % 3600) / 60, secs % 60);
-    ui_label(ctx, r, txt);
-    r = ButtonsBelow(ctx, box, &y, "main", win_w);
-    if (RowButton(ctx, &r, "Use as development time")) {
-        if (AnyTimerRunning()) {
-            ShowMessage("Stop all timers before changing times.");
-        } else {
-            ResetWorkflow();
-            SetTimerTime(&g_timers[0], secs);
-            snprintf(g_status, sizeof(g_status), "Development time set to %s.", txt);
-        }
-    }
-
-    box = ui_box_begin(ctx, "calcdil", 0, y, win_w, &g_style);
-    r = ui_box_next_rect(box, ROW_H);
-    ui_label(ctx, r, "Developer dilution");
-    Dropdown(ctx, RowLabel(ctx, box, "Dilution"), &g_dils, &calc_dil_idx);
-    r = RowLabel(ctx, box, "Volume ml");
-    f = (UiRect){ r.x, r.y, fw, r.h };
-    DigitField(ctx, f, calc_vol, sizeof(calc_vol), &calc_vol_cur, 99999, 0);
-    r = RowLabel(ctx, box, "Mix");
-    DilutionText(txt, sizeof(txt), g_dils.count > 0 ? g_dils.items[calc_dil_idx] : "",
-                 strtol(calc_vol, NULL, 10));
-    ui_label(ctx, r, txt);
-    return box;
-}
-
-/* nazwa opcji zmieniona w Config - bufory receptury ida za nia */
-static void
-RenameInRecipe(const char *old_val, const char *new_val)
-{
-    CountdownTimer *dev = &g_timers[0];
-    char *bufs[] = { dev->film_buf, dev->iso_buf, dev->iso_used_buf,
-                     dev->dev_name_buf, dev->dilution_buf };
-    size_t sizes[] = { sizeof(dev->film_buf), sizeof(dev->iso_buf), sizeof(dev->iso_used_buf),
-                       sizeof(dev->dev_name_buf), sizeof(dev->dilution_buf) };
-    size_t i;
-
-    for (i = 0; i < sizeof(bufs) / sizeof(bufs[0]); i++)
-        if (strcmp(bufs[i], old_val) == 0)
-            snprintf(bufs[i], sizes[i], "%s", new_val);
-}
-
-static void
-OptionAdd(DynList *dl)
-{
-    if (dl->edit_buf[0] == '\0')
-        return;
-    SaveOption(dl->category, dl->edit_buf);
-    dynlist_add(dl, dl->edit_buf);
-    dl->sel = find_option_idx(dl, dl->edit_buf);
-    sync_dropdown_indices();
-    snprintf(g_status, sizeof(g_status), "Added %s: %s", dl->category, dl->edit_buf);
-}
-
-static void
-OptionRename(DynList *dl)
-{
-    char old_val[MAX_OPTION_LEN];
-
-    if (dl->count == 0 || dl->edit_buf[0] == '\0')
-        return;
-    snprintf(old_val, sizeof(old_val), "%s", dl->items[dl->sel]);
-    if (strcmp(old_val, dl->edit_buf) == 0)
-        return;
-    if (!RenameOption(dl->category, old_val, dl->edit_buf)) {
-        snprintf(g_status, sizeof(g_status), "Rename failed (already exists?)");
-        return;
-    }
-    dynlist_delete(dl, dl->sel);
-    dynlist_add(dl, dl->edit_buf);
-    dl->sel = find_option_idx(dl, dl->edit_buf);
-    RenameInRecipe(old_val, dl->edit_buf);
-    sync_dropdown_indices();
-    snprintf(g_status, sizeof(g_status), "Renamed to %s", dl->edit_buf);
-}
-
-static void
-OptionDelete(DynList *dl)
-{
-    if (dl->count == 0)
-        return;
-    snprintf(g_status, sizeof(g_status), "Deleted %s: %s", dl->category, dl->items[dl->sel]);
-    DeleteOption(dl->category, dl->items[dl->sel]);
-    dynlist_delete(dl, dl->sel);
-    sync_dropdown_indices();
-}
-
-/* lista + pole tekstowe w boxie; przyciski - OptionButtons pod boxem */
-static void
-OptionEditor(UiCtx *ctx, UiBox *box, const char *label, DynList *dl)
-{
-    UiRect r;
-
-    /* etykieta | lista | pole tekstowe w jednym wierszu */
-    r = RowLabel(ctx, box, label);
-    if (Dropdown(ctx, ui_rect_col(r, 0, 2, COL_GAP), dl, &dl->sel)) {
-        snprintf(dl->edit_buf, sizeof(dl->edit_buf), "%s", dl->items[dl->sel]);
-        dl->edit_cur = (int) strlen(dl->edit_buf);
-    }
-    ui_textbox(ctx, ui_rect_col(r, 1, 2, COL_GAP), dl->edit_buf,
-               (int) sizeof(dl->edit_buf), &dl->edit_cur);
-}
-
-static void
-OptionButtons(UiCtx *ctx, UiRect r, DynList *dl)
-{
-    if (RowButton(ctx, &r, "Add"))
-        OptionAdd(dl);
-    if (RowButton(ctx, &r, "Rename"))
-        OptionRename(dl);
-    if (RowButton(ctx, &r, "Delete"))
-        OptionDelete(dl);
-}
-
-static void
-ApplyDefaults(void)
-{
+    int top = TAB_H + g_open_style.margin_t + g_open_style.padding_t;
+    int content_bottom;
+    static const char *lines[HELP_ROWS + 1] = {
+        "F1 Timer   F2 Presets   F11 Help",
+        "",
+        "Presets are created and edited in 7afilm-tui;",
+        "this app only reads them from ~/.7a/film.db.",
+        "",
+        "Presets: click a preset to load its times,",
+        "mouse wheel or the scrollbar scrolls the list.",
+        "Timer: one button runs Development -> Stop bath",
+        "-> Fix, Stop aborts the run.",
+        NULL
+    };
     int i;
 
+    info.transparent = 0;
+    info.bg_color = *ui_theme_box_info_bg(ctx);
+    info.margin_l = info.margin_r = info.margin_t = info.margin_b = 0;
+
+    r = ui_box_next_rect(box, bottom > top ? bottom - top : 0);
+    hb = ui_box_begin(ctx, "help", r.x, r.y, r.w, &info);
+    for (i = 0; lines[i]; i++)
+        ui_label(ctx, ui_box_next_rect(hb, ROW_H), lines[i]);
+    /* dopelnienie do dolu "main", jak box w Draw */
+    content_bottom = r.y + r.h - info.border_w - info.padding_b;
+    r = ui_box_next_rect(hb, 0);
+    if (content_bottom - r.y - info.gap > 0)
+        ui_box_next_rect(hb, content_bottom - r.y - info.gap);
+    ui_box_end(hb);
+}
+
+/* 1 = wyjscie */
+static int
+TryQuit(void)
+{
     if (AnyTimerRunning()) {
-        ShowMessage("Stop all timers before applying defaults.");
-        return;
+        ShowMessage("Stop all timers before quitting.");
+        return 0;
     }
-    ResetWorkflow();
-    for (i = 0; i < TIMER_COUNT; i++)
-        SetTimerTime(&g_timers[i], hms_to_secs(&g_defaults[i]));
-    snprintf(g_status, sizeof(g_status), "Defaults applied.");
+    return 1;
 }
 
 /* Sama GORNA krawedz rowka przezroczystego boxa (bez bokow i dolu), wzorem
@@ -1904,105 +818,10 @@ DrawTopLine(UiCtx *ctx, const UiBoxStyle *style, int win_w, int y)
     ui_clear_clip(ctx);
 }
 
-/* piec boxow: cztery edytory opcji (kazdy z przyciskami pod soba) +
- * domyslne czasy (Apply defaults w pasku). Boxy bez ramki - sekcje
- * oddziela tylko gorna krawedz kazdego (DrawTopLine), jak pod zakladkami */
-static UiBox *
-DrawConfigTab(UiCtx *ctx, UiBox *box, int win_w, UiRect bar)
-{
-    static const char *ids[] = { "main", "cfgdev", "cfgiso", "cfgdil" };
-    static const char *labels[] = { "Films", "Developers", "ISO", "Dilutions" };
-    DynList *lists[] = { &g_films, &g_devs, &g_isos, &g_dils };
-    UiRect r;
-    int i, y = TAB_H;
-
-    for (i = 0; i < 4; i++) {
-        if (i > 0) {
-            box = ui_box_begin(ctx, ids[i], 0, y, win_w, &g_open_style);
-            DrawTopLine(ctx, &g_style, win_w, y + g_style.margin_t);
-        }
-        OptionEditor(ctx, box, labels[i], lists[i]);
-        OptionButtons(ctx, ButtonsBelow(ctx, box, &y, ids[i], win_w), lists[i]);
-    }
-    box = ui_box_begin(ctx, "cfgdef", 0, y, win_w, &g_open_style);
-    DrawTopLine(ctx, &g_style, win_w, y + g_style.margin_t);
-
-    r = ui_box_next_rect(box, ROW_H);
-    ui_label(ctx, r, "Defaults (not saved in the database)");
-    for (i = 0; i < TIMER_COUNT; i++)
-        TimeRow(ctx, box, g_defaults[i].label, &g_defaults[i]);
-    r = RowLabel(ctx, box, "Temperature");
-    r.w = FieldWidth(ctx);
-    DigitField(ctx, r, g_temp_buf, 3, &g_temp_cur, 99, 0);
-    if (RowButton(ctx, &bar, "Apply defaults"))
-        ApplyDefaults();
-    return box;
-}
-
-/* cala tresc w boxie informacyjnym (tlo boxInfoBackground) wewnatrz
- * "main" - zajmuje cale jego wnetrze, do bottom (dol tresci "main") */
-static void
-DrawHelpTab(UiCtx *ctx, UiBox *box, int bottom)
-{
-    UiBoxStyle info = g_style;
-    UiBox *hb;
-    UiRect r;
-    int top = TAB_H + g_open_style.margin_t + g_open_style.padding_t;
-    int content_bottom;
-    static const char *lines[] = {
-        "F1 Timer   F2 Database   F3 Calc   F4 Config",
-        "F11 Help",
-        "",
-        "Timer: one button runs Development -> Stop bath -> Fix.",
-        "Stop aborts the run and restores the set times.",
-        "Database: click a preset to load it, Remove deletes it,",
-        "mouse wheel scrolls the list. Save stores the recipe",
-        "under a name built from film/ISO/developer/dilution.",
-        "Up/Down in a number field changes its value.",
-        "",
-        "Database ~/.7a/film.db is shared with 7afilm-tui.",
-        NULL
-    };
-    int i;
-
-    info.transparent = 0;
-    info.bg_color = *ui_theme_box_info_bg(ctx);
-    info.margin_l = info.margin_r = info.margin_t = info.margin_b = 0;
-
-    r = ui_box_next_rect(box, bottom > top ? bottom - top : 0);
-    hb = ui_box_begin(ctx, "help", r.x, r.y, r.w, &info);
-    for (i = 0; lines[i]; i++)
-        ui_label(ctx, ui_box_next_rect(hb, ROW_H), lines[i]);
-    /* dopelnienie do dolu "main", jak ostatni box w Draw */
-    content_bottom = r.y + r.h - info.border_w - info.padding_b;
-    r = ui_box_next_rect(hb, 0);
-    if (content_bottom - r.y - info.gap > 0)
-        ui_box_next_rect(hb, content_bottom - r.y - info.gap);
-    ui_box_end(hb);
-}
-
-/* 1 = wyjscie */
-static int
-TryQuit(void)
-{
-    if (AnyTimerRunning()) {
-        ShowMessage("Stop all timers before quitting.");
-        return 0;
-    }
-    return 1;
-}
-
-/* zakladki z przyciskami ostatniego boxa w pasku nad statusem */
-static int
-TabHasBar(int tab)
-{
-    return tab != TAB_CALC && tab != TAB_HELP;
-}
-
 static void
 Draw(UiCtx *ctx, int win_w, int win_h)
 {
-    static const char *tabs[TAB_COUNT] = { "Timer", "Database", "Calc", "Config", "Help" };
+    static const char *tabs[TAB_COUNT] = { "Timer", "Presets", "Help" };
     UiBox *box;
     UiRect rt = { g_style.margin_l + TAB_INDENT, g_style.margin_t,
                   win_w - g_style.margin_l - g_style.margin_r - 2 * TAB_INDENT, TAB_H };
@@ -2014,26 +833,20 @@ Draw(UiCtx *ctx, int win_w, int win_h)
 
     box = ui_box_begin(ctx, "main", 0, TAB_H, win_w, &g_open_style);
     DrawTopLine(ctx, &g_style, win_w, TAB_H + g_style.margin_t);
-    ui_set_mouse_blocked(ctx, g_dd.dl != NULL);
     ui_tabs(ctx, rt, tabs, TAB_COUNT, &g_tab, &g_style);
-    /* kazda zakladka: ostatni box do samego paska przyciskow albo linii
-     * statusu (ta sama wysokosc) */
-    bottom = (TabHasBar(g_tab) ? bar.y : st.y) - BOX_MARGIN
+    /* box do samego paska przyciskow (Timer) albo linii statusu */
+    bottom = (g_tab == TAB_TIMER ? bar.y : st.y) - BOX_MARGIN
            - g_style.padding_b - g_style.border_w;
     switch (g_tab) {
-    case TAB_TIMER:    DrawTimerTab(ctx, box, bar); break;
-    case TAB_DATABASE: box = DrawDatabaseTab(ctx, box, win_w, bar); break;
-    case TAB_CALC:     box = DrawCalcTab(ctx, box, win_w); break;
-    case TAB_CONFIG:   box = DrawConfigTab(ctx, box, win_w, bar); break;
-    default:           DrawHelpTab(ctx, box, bottom); break;
+    case TAB_TIMER:   DrawTimerTab(ctx, box, bar); break;
+    case TAB_PRESETS: DrawPresetList(ctx, box, bottom); break;
+    default:          DrawHelpTab(ctx, box, bottom); break;
     }
     r = ui_box_next_rect(box, 0);
     if (bottom - r.y - ROW_GAP > 0)
         ui_box_next_rect(box, bottom - r.y - ROW_GAP);
     ui_box_end(box);
-    ui_set_mouse_blocked(ctx, 0);
     ui_label_ellipsis(ctx, st, g_status);
-    DrawDropdownList(ctx, win_h);
 }
 
 /* -------------------------------------------------------------------- */
@@ -2042,9 +855,9 @@ Draw(UiCtx *ctx, int win_w, int win_h)
 
 /* jak w utils/demo.c: druga klatka gdy zmienila sie wysokosc boxa albo
  * byl klik (clicked=1) - klik zmienia stan w trakcie klatki, po narysowaniu
- * czesci widgetow (zakladka, preset, pozycja listy rozwijanej), wiec bez
- * drugiej klatki zmiana bylaby widoczna dopiero po ruchu mysza; klik zyje
- * jedna klatke (ui_end_frame), wiec druga klatka niczego nie kliknie */
+ * czesci widgetow (zakladka, preset), wiec bez drugiej klatki zmiana
+ * bylaby widoczna dopiero po ruchu mysza; klik zyje jedna klatke
+ * (ui_end_frame), wiec druga klatka niczego nie kliknie */
 static void
 Render(UiCtx *ctx, int win_w, int win_h, int clicked)
 {
@@ -2058,7 +871,6 @@ Render(UiCtx *ctx, int win_w, int win_h, int clicked)
         ui_end_frame(ctx);
         again = (ui_box_height(ctx, "main") != h_before) || clicked;
     }
-    g_dd.picked = NULL;
 }
 
 static void
@@ -2087,8 +899,8 @@ InitStyle(UiCtx *ctx)
 }
 
 /* zakladki + boxes boxow (kazdy: odstep nad nim, ramka, padding) z rows
- * wierszami lacznie + btn_rows wierszy przyciskow pod boxami / paska (kazdy
- * z odstepem nad nim) + linia statusu z odstepem pod nia */
+ * wierszami lacznie + btn_rows paskow przyciskow (kazdy z odstepem nad
+ * nim) + linia statusu z odstepem pod nia */
 static int
 TabHeight(int rows, int boxes, int btn_rows)
 {
@@ -2098,15 +910,15 @@ TabHeight(int rows, int boxes, int btn_rows)
          + ROW_H + BOX_MARGIN;
 }
 
-/* najwyzsza zakladka: Database (najwiecej wierszy) albo Config (najwiecej
- * boxow i przyciskow) */
+/* najwyzsza zakladka: Timer (box + pasek) albo Help (box w boxie);
+ * Presets dopasowuje liczbe wierszy listy do okna */
 static int
 WindowHeight(void)
 {
-    int db = TabHeight(DB_ROWS, DB_BOXES, DB_BTN_ROWS);
-    int cfg = TabHeight(CONFIG_ROWS, CONFIG_BOXES, CONFIG_BTN_ROWS);
+    int timer = TabHeight(TIMER_ROWS, 1, 1);
+    int help = TabHeight(HELP_ROWS, 2, 0);
 
-    return db > cfg ? db : cfg;
+    return timer > help ? timer : help;
 }
 
 static void
@@ -2121,29 +933,15 @@ LoadAppData(void)
 static void
 InitData(void)
 {
-    int i;
-
-    OpenDatabase();
-    SeedOptionsIfEmpty();
-    dynlist_init(&g_films, "film");
-    dynlist_init(&g_isos, "iso");
-    dynlist_init(&g_devs, "developer");
-    dynlist_init(&g_dils, "dilution");
-    LoadOptions();
-    LoadPresetList();
     InitTimers();
-    sync_dropdown_indices();
-    sync_bufs_from_indices();
-    calc_dil_idx = g_dil_idx;
-    memcpy(g_defaults, g_timers, sizeof(g_defaults));
-    for (i = 0; i < TIMER_COUNT; i++)
-        g_defaults[i].running = 0;
-    /* pierwszy preset listy wczytany i zaznaczony od startu - PO kopii
-     * g_defaults, zeby Config -> Defaults zostaly wartosciami wbudowanymi */
-    if (g_preset_count > 0) {
-        LoadPresetIntoTimers(g_presets[0].id);
-        g_preset_loaded_id = g_presets[0].id;
+    if (!OpenDatabase()) {
+        snprintf(g_status, sizeof(g_status), "No ~/.7a/film.db - create presets in 7afilm-tui.");
+        return;
     }
+    LoadPresetList();
+    /* pierwszy preset listy wczytany i zaznaczony od startu */
+    if (g_preset_count > 0 && LoadPresetIntoTimers(g_presets[0].id))
+        g_preset_loaded_id = g_presets[0].id;
     snprintf(g_status, sizeof(g_status), "Ready.");
 }
 
@@ -2151,26 +949,15 @@ InitData(void)
 static int
 HandleTabKey(XKeyEvent *kev)
 {
-    KeySym ks = XLookupKeysym(kev, 0);
-
-    if (g_dd.dl && ks == XK_Escape) {
-        DropdownClose();
-        return 1;
-    }
-    if ((ks >= XK_F1 && ks <= XK_F4) || ks == XK_F11)
-        DropdownClose();
-    switch (ks) {
+    switch (XLookupKeysym(kev, 0)) {
     case XK_F1:  g_tab = TAB_TIMER; return 1;
-    case XK_F2:  g_tab = TAB_DATABASE; return 1;
-    case XK_F3:  g_tab = TAB_CALC; return 1;
-    case XK_F4:  g_tab = TAB_CONFIG; return 1;
+    case XK_F2:  g_tab = TAB_PRESETS; return 1;
     case XK_F11: g_tab = TAB_HELP; return 1;
     }
     return 0;
 }
 
-/* kolko myszy nad otwarta lista rozwijana albo lista presetow; 1 =
- * obsluzony (nie idzie do ui) */
+/* kolko myszy nad lista presetow; 1 = obsluzony (nie idzie do ui) */
 static int
 HandleWheel(XButtonEvent *bev)
 {
@@ -2178,12 +965,7 @@ HandleWheel(XButtonEvent *bev)
 
     if (bev->button != Button4 && bev->button != Button5)
         return 0;
-    if (g_dd.dl) {
-        if (bev->type == ButtonPress)
-            DropdownScroll(bev->button == Button4 ? -1 : 1);
-        return 1;
-    }
-    if (bev->type == ButtonPress && g_tab == TAB_DATABASE &&
+    if (bev->type == ButtonPress && g_tab == TAB_PRESETS &&
         bev->x >= r.x && bev->x < r.x + r.w && bev->y >= r.y && bev->y < r.y + r.h) {
         g_preset_scroll += (bev->button == Button4) ? -1 : 1;
         ClampPresetScroll();
@@ -2240,8 +1022,8 @@ main(int argc, char **argv)
     win_h = WindowHeight();
     XResizeWindow(g_dpy, win, (unsigned) win_w, (unsigned) win_h);
     {
-        /* minimalny rozmiar: przy nizszym oknie box nachodzi na status,
-         * a dropdown zaslania wlasne pole (hints na stosie, nic do XFree) */
+        /* minimalny rozmiar: przy nizszym oknie box nachodzi na status
+         * (hints na stosie, nic do XFree) */
         XSizeHints hints;
 
         memset(&hints, 0, sizeof hints);
