@@ -389,6 +389,14 @@
 !7aPicker.boxIcon:                ~/.fvwm/icons/scalable/picker.svg
 
 ! -----------------------------------------------------------------------
+! 7adisplay (per-apka) - ustawienia monitorow przez RandR
+! -----------------------------------------------------------------------
+!
+! boxIcon: plik .xpm (max 48x48) albo .svg w boxie zamiast natywnej ikony
+! apki; "~/" dozwolone, pusty = ikona natywna
+!7aDisplay.boxIcon:               ~/.fvwm/icons/scalable/display.svg
+
+! -----------------------------------------------------------------------
 ! 7aclock (per-apka, w odroznieniu od globalnych wpisow wyzej)
 ! -----------------------------------------------------------------------
 !

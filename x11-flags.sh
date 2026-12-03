@@ -34,4 +34,10 @@ case "$mode" in
         fi
         printf '%s\n' "-L/usr/X11R6/lib -lXpm"
         ;;
+    xrandr-libs)
+        if pkg-config --exists xrandr 2>/dev/null; then
+            exec pkg-config --libs xrandr
+        fi
+        printf '%s\n' "-L/usr/X11R6/lib -lXrandr"
+        ;;
 esac

@@ -7,6 +7,7 @@ X11_LIBS != sh x11-flags.sh libs
 SQLITE_CFLAGS != pkg-config --cflags sqlite3
 SQLITE_LIBS != pkg-config --libs sqlite3
 XPM_LIBS != sh x11-flags.sh xpm-libs
+XRANDR_LIBS != sh x11-flags.sh xrandr-libs
 
 CFLAGS = -Wall -Wextra -O2 -std=c99 $(X11_CFLAGS)
 LIBS = $(X11_LIBS)
@@ -18,8 +19,8 @@ CFLAGS_STD = -Wall -Wextra -O2 -std=c99
 
 STRIP = strip
 
-all: libui.a demo 7aweather 7asensors 7acal 7atodo 7atimer 7afilm 7amessage 7arss 7acenter 7abubbles 7aclip 7aexit 7abiff 7anotify 7askm 7askm-fetch 7aclock 7ajumps 7aping 7ashop 7agroff 7atube 7avol 7arun 7async 7async-serve 7acnc 7ascan 7aroot 7amount 7asnapshot 7awifi 7apicker
-	$(STRIP) demo 7aweather 7asensors 7acal 7atodo 7atimer 7afilm 7amessage 7arss 7acenter 7abubbles 7aclip 7aexit 7abiff 7anotify 7askm 7askm-fetch 7aclock 7ajumps 7aping 7ashop 7agroff 7atube 7avol 7arun 7async 7async-serve 7acnc 7ascan 7aroot 7amount 7asnapshot 7awifi 7apicker
+all: libui.a demo 7aweather 7asensors 7acal 7atodo 7atimer 7afilm 7amessage 7arss 7acenter 7abubbles 7aclip 7aexit 7abiff 7anotify 7askm 7askm-fetch 7aclock 7ajumps 7aping 7ashop 7agroff 7atube 7avol 7arun 7async 7async-serve 7acnc 7ascan 7aroot 7amount 7asnapshot 7awifi 7apicker 7adisplay
+	$(STRIP) demo 7aweather 7asensors 7acal 7atodo 7atimer 7afilm 7amessage 7arss 7acenter 7abubbles 7aclip 7aexit 7abiff 7anotify 7askm 7askm-fetch 7aclock 7ajumps 7aping 7ashop 7agroff 7atube 7avol 7arun 7async 7async-serve 7acnc 7ascan 7aroot 7amount 7asnapshot 7awifi 7apicker 7adisplay
 
 libui.a: ui.o vicon.o
 	ar rcs $@ ui.o vicon.o
@@ -117,6 +118,9 @@ demo: utils/demo.c utils/icons/widgets_48.xbm libui.a ui.h
 7awifi: utils/7awifi.c utils/icons/wifi_48.xbm libui.a ui.h vicon.h
 	$(CC) $(CFLAGS) utils/7awifi.c -o 7awifi -L. -lui $(LIBS) $(XPM_LIBS)
 
+7adisplay: utils/7adisplay.c utils/icons/computer_48.xbm libui.a ui.h vicon.h
+	$(CC) $(CFLAGS) utils/7adisplay.c -o 7adisplay -L. -lui $(LIBS) $(XPM_LIBS) $(XRANDR_LIBS) -lm
+
 7apicker: utils/7apicker.c utils/icons/colorize_48.xbm libui.a ui.h vicon.h
 	$(CC) $(CFLAGS) utils/7apicker.c -o 7apicker -L. -lui $(LIBS) $(XPM_LIBS)
 
@@ -135,6 +139,6 @@ demo: utils/demo.c utils/icons/widgets_48.xbm libui.a ui.h
 	$(CC) $(CFLAGS_STD) $(SQLITE_CFLAGS) utils/7async-serve.c utils/7async-proto.c -o 7async-serve $(SQLITE_LIBS)
 
 clean:
-	rm -f *.o *.a demo 7aweather 7asensors 7acal 7atodo 7atimer 7afilm 7amessage 7arss 7acenter 7abubbles 7aclip 7aexit 7abiff 7anotify 7askm 7askm-fetch 7aclock 7ajumps 7aping 7ashop 7agroff 7atube 7avol 7arun 7async 7async-serve 7acnc 7ascan 7aroot 7amount 7asnapshot 7awifi 7apicker
+	rm -f *.o *.a demo 7aweather 7asensors 7acal 7atodo 7atimer 7afilm 7amessage 7arss 7acenter 7abubbles 7aclip 7aexit 7abiff 7anotify 7askm 7askm-fetch 7aclock 7ajumps 7aping 7ashop 7agroff 7atube 7avol 7arun 7async 7async-serve 7acnc 7ascan 7aroot 7amount 7asnapshot 7awifi 7apicker 7adisplay
 
 .PHONY: all clean
