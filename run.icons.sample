@@ -1,0 +1,40 @@
+# ~/.7a/run.icons - ikona w boxie obok listy 7arun, zalezna od pola.
+#
+# Format linii:  klucze|ikona.svg
+#   klucze - rozdzielone spacjami: rozszerzenia plikow (bez kropki, bez
+#            wielkosci liter) albo klucze specjalne:
+#              @empty  puste pole
+#              @exec   program (nazwa z $PATH/center.conf albo wykonywalny plik)
+#              @dir    katalog
+#              @link   dowiazanie symboliczne (przed @dir/@exec/rozszerzeniem)
+#              @file   plik bez pasujacego rozszerzenia
+#   ikona  - plik .svg; sciezka wzgledna = wzgledem zasobu 7aRun.iconPath
+#            (domyslnie ~/.7a/icons), "/..." i "~/..." bez zmian
+# Pierwsza pasujaca linia wygrywa. Brak klucza/pliku = wbudowana ikona.
+# Cel ikony w trybie sciezki: zaznaczony wpis listy, inaczej wpisana sciezka.
+
+@exec|filesystems/gnome-fs-executable.svg
+@dir|filesystems/gnome-fs-directory.svg
+@link|filesystems/link.svg
+@file|filesystems/gnome-fs-regular.svg
+pdf|mimetypes/pdf.svg
+ps eps|mimetypes/gnome-mime-application-postscript.svg
+png|mimetypes/gnome-mime-image-png.svg
+jpg jpeg|mimetypes/gnome-mime-image-jpeg.svg
+gif|mimetypes/gnome-mime-image-gif.svg
+tif tiff|mimetypes/gnome-mime-image-tiff.svg
+svg|mimetypes/gnome-mime-image-svg.svg
+c|mimetypes/gnome-mime-text-x-c.svg
+cc cpp hpp|mimetypes/gnome-mime-text-x-c++.svg
+sh ksh|mimetypes/gnome-mime-text-x-sh.svg
+html htm|mimetypes/gnome-mime-text-html.svg
+mp3|mimetypes/gnome-mime-audio-x-mp3.svg
+ogg|mimetypes/gnome-mime-audio-x-ogg.svg
+wav|mimetypes/gnome-mime-audio-x-wav.svg
+avi|mimetypes/gnome-mime-video-avi.svg
+mpg mpeg|mimetypes/gnome-mime-video-mpeg.svg
+mov|mimetypes/gnome-mime-video-quicktime.svg
+tar|mimetypes/gnome-mime-application-x-tar.svg
+tgz gz|mimetypes/gnome-mime-application-x-compressed-tar.svg
+zip|mimetypes/gnome-mime-application-zip.svg
+iso|mimetypes/gnome-mime-application-x-iso-image.svg

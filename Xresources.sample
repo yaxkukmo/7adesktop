@@ -509,3 +509,7 @@
 
 ! 7aroot - katalog z bitmapami dla xsetroot -bitmap
 !7aRoot.bitmapDir:                /usr/X11R6/include/X11/bitmaps
+
+! 7arun - katalog bazowy dla wzglednych sciezek ikon w ~/.7a/run.icons
+! (patrz run.icons.sample); "~/" dozwolone
+!7aRun.iconPath:                  ~/.fvwm/icons/scalable

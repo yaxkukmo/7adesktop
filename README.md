@@ -45,3 +45,45 @@ The first `7async sync` on each device pushes all local rows (last write
 wins by `updated_at`), so no server-side data export is needed. An
 existing Go-era `~/.7a/sync.conf` can stay: just add `server=`; the old
 keys (`server_url`, `records_cursor`, ...) are ignored.
+
+## Launcher (`7arun`)
+
+Type a command and press Enter. Names come from `$PATH` and
+`~/.7a/center.conf`. Typing `/` or `~/` switches to path mode: the list
+shows the directory contents, Tab or a click copies the selected entry
+into the field (a directory opens right away).
+
+Opening files: when the whole field is a path (`/...` or `~/...`) to an
+existing entry that is not an executable regular file (a document or a
+directory), it is passed as the only argument to `~/bin/open.sh`,
+without a shell, so names with spaces need no quoting. `open.sh` must be
+executable. Anything else (programs, commands with arguments, paths that
+do not exist) runs through `sh -c`.
+
+Icons: the box to the right of the list shows an `.svg` icon matching
+the field, configured in `~/.7a/run.icons` (see `run.icons.sample`):
+
+```
+keys|icon.svg
+```
+
+- keys: file extensions without the dot (case-insensitive), or
+  `@empty` (empty field), `@exec` (program or executable file),
+  `@dir`, `@link` (symlink, checked before the others), `@file`
+  (file with no matching extension);
+- relative icon paths are resolved against the X resource
+  `7aRun.iconPath` (default `~/.7a/icons`); `/...` and `~/...` are used
+  as given;
+- the first matching line wins; no match or an unreadable file falls
+  back to the built-in `terminal_48.xbm`.
+
+In path mode the icon follows the selected list entry, otherwise the
+typed path; a plain command always uses `@exec`. Only `.svg` is
+supported (no `.xpm`/`.xbm`).
+
+Example setup with the IRIX-style scalable set:
+
+```sh
+cp run.icons.sample ~/.7a/run.icons
+echo '7aRun.iconPath: ~/.fvwm/icons/scalable' | xrdb -merge
+```

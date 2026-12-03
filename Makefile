@@ -127,7 +127,7 @@ demo: utils/demo.c utils/icons/widgets_48.xbm libui.a ui.h
 7avol: utils/7avol.c utils/icons/volume_up_48.xbm libui.a ui.h
 	$(CC) $(CFLAGS) utils/7avol.c -o 7avol -L. -lui $(LIBS)
 
-7arun: utils/7arun.c utils/icons/terminal_48.xbm libui.a ui.h
+7arun: utils/7arun.c utils/icons/terminal_48.xbm libui.a ui.h vicon.h
 	$(CC) $(CFLAGS) utils/7arun.c -o 7arun -L. -lui $(LIBS)
 
 # 7async/7async-serve: synchronizacja organizer.db przez ssh (protokol w
