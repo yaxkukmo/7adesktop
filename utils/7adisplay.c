@@ -49,6 +49,9 @@
 #define COL_GAP       6
 #define BOX_GAP       6
 #define BOX_MARGIN_TB 6
+#define TAB_H        22
+#define TAB_INDENT    8
+#define ADJ_GAP      12
 #define LINE_LEN    256
 #define NAME_LEN     32
 #define MAX_OUTS     16
@@ -60,6 +63,7 @@
 #define MAX_MODES    64
 #define MAX_CRTCS    16
 #define CONFIRM_SEC  15
+#define POLL_MS      1000       /* odczyt jasnosci na zakladce Color */
 
 typedef struct {
     RRMode   id;
@@ -102,7 +106,8 @@ static Pixmap g_icon = None;
 static Vicon g_vicon;
 static int g_has_vicon = 0;
 
-static UiBoxStyle g_list_style, g_info_style, g_status_style, g_adj_style;
+static UiBoxStyle g_list_style, g_info_style, g_status_style;
+static UiBoxStyle g_ls_style[2];    /* listy ustawien: lewa, prawa */
 static int g_mode_w, g_rate_w, g_state_w, g_info_w, g_key_w;
 
 /* Jasnosc: wlasciwosc RandR Backlight wyjscia, a bez niej dla panelu
@@ -127,6 +132,8 @@ typedef struct {
     long     bl_min, bl_max;    /* zakres Backlight, tylko BL_RANDR */
     int      bright;            /* % */
     int      temp;              /* K */
+    int      kept_bright;       /* zatwierdzone Keep, do Revert */
+    int      kept_temp;
 } Adj;
 
 static Adj    g_adj[MAX_ADJ];
@@ -135,6 +142,10 @@ static Atom   g_bl_atom = None;
 static int    g_wscons = -1;    /* % z wsconsctl przy starcie, -1 = brak */
 static int    g_drag;           /* ADJ_* + 1, 0 = brak przeciagania */
 static UiRect g_adj_r[ADJ_N];
+/* zmiana suwaka czeka na Keep jak Apply trybu: brak odpowiedzi albo
+ * zamkniecie okna = powrot do kept_* (np. jasnosc 5% = czarny ekran) */
+static long long g_adj_confirm_ms;
+static RROutput  g_adj_confirm_out;
 
 /* ------------------------------------------------------------------ */
 /* RandR: odczyt                                                         */
@@ -280,6 +291,24 @@ out_state(const Out *o)
     return o->primary ? "Primary" : "On";
 }
 
+static long long
+now_ms(void)
+{
+    struct timespec ts;
+
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (long long)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
+}
+
+/* sekundy do terminu deadline (ms z now_ms), zaokraglone w gore */
+static int
+secs_left(long long deadline)
+{
+    long long left = deadline - now_ms();
+
+    return left > 0 ? (int)((left + 999) / 1000) : 0;
+}
+
 /* ------------------------------------------------------------------ */
 /* Jasnosc i temperatura                                                 */
 /* ------------------------------------------------------------------ */
@@ -354,6 +383,9 @@ wscons_read(void)
     return (int)(v + 0.5);
 }
 
+/* ostatnia komenda uruchomiona forkiem, pokazywana w polu Command */
+static char g_cmd[128];
+
 /* fire-and-forget; dziecko zbiera SIGCHLD = SIG_IGN z main */
 static void
 wscons_set(int pct)
@@ -363,6 +395,7 @@ wscons_set(int pct)
     int fd;
 
     snprintf(arg, sizeof(arg), "display.brightness=%d", pct);
+    snprintf(g_cmd, sizeof(g_cmd), "doas -n wsconsctl %s", arg);
     pid = fork();
     if (pid == 0) {
         fd = open("/dev/null", O_WRONLY);
@@ -408,7 +441,37 @@ adj_for(const Out *o)
     } else {
         a->method = BL_GAMMA;
     }
+    a->kept_bright = a->bright;
+    a->kept_temp = a->temp;
     return a;
+}
+
+/* jasnosc zmieniana z zewnatrz (klawisze laptopa) nie daje zdarzenia
+ * RandR, wiec na zakladce Color czytana co POLL_MS; nie w trakcie
+ * przeciagania ani odliczania Keep. 1 = cos sie zmienilo */
+static int
+adj_poll(void)
+{
+    int i, v, changed = 0, ws = -2;
+    Adj *a;
+
+    for (i = 0; i < g_nadj; i++) {
+        a = &g_adj[i];
+        v = a->bright;
+        if (a->method == BL_RANDR) {
+            adj_sync(a);
+        } else if (a->method == BL_WSCONS) {
+            if (ws == -2)
+                ws = wscons_read();
+            if (ws >= 0)
+                a->bright = ws;
+        }
+        if (a->bright != v) {
+            a->kept_bright = a->bright;
+            changed = 1;
+        }
+    }
+    return changed;
 }
 
 /* Tanner Helland (przyblizenie krzywej ciala doskonale czarnego), tylko
@@ -486,6 +549,10 @@ apply_adj(int id, const Out *o, const Adj *a, int final)
         apply_gamma(o, a);
     }
     XFlush(g_dpy);
+    if (final && (a->bright != a->kept_bright || a->temp != a->kept_temp)) {
+        g_adj_confirm_ms = now_ms() + CONFIRM_SEC * 1000;
+        g_adj_confirm_out = o->id;
+    }
     if (final && id == ADJ_TEMP)
         snprintf(g_status, sizeof(g_status), "%s: temperature %d K", o->name, a->temp);
     else if (final)
@@ -557,7 +624,7 @@ update_drag(UiCtx *ctx)
     if (!g_drag)
         return;
     a = adj_current(&o);
-    if (!a) {
+    if (!a || g_adj_r[id].w <= 2 * KNOB_R) {
         g_drag = 0;
         return;
     }
@@ -572,6 +639,52 @@ update_drag(UiCtx *ctx)
         g_drag = 0;
         apply_adj(id, o, a, 1);
     }
+}
+
+static Adj *
+adj_confirm_target(const Out **op)
+{
+    int i;
+
+    for (i = 0; i < g_nout; i++)
+        if (g_out[i].id == g_adj_confirm_out && g_out[i].crtc != None) {
+            *op = &g_out[i];
+            return adj_for(&g_out[i]);
+        }
+    return NULL;
+}
+
+static void
+adj_keep(void)
+{
+    const Out *o;
+    Adj *a = adj_confirm_target(&o);
+
+    g_adj_confirm_ms = 0;
+    if (!a)
+        return;
+    a->kept_bright = a->bright;
+    a->kept_temp = a->temp;
+    snprintf(g_status, sizeof(g_status), "%s: color kept", o->name);
+}
+
+/* powrot do kept_*; wartosci rowne kept_*, wiec apply_adj nie startuje
+ * nowego odliczania */
+static void
+adj_revert(const char *why)
+{
+    const Out *o;
+    Adj *a = adj_confirm_target(&o);
+
+    g_adj_confirm_ms = 0;
+    g_drag = 0;
+    if (!a)
+        return;
+    a->bright = a->kept_bright;
+    a->temp = a->kept_temp;
+    apply_adj(ADJ_BRIGHT, o, a, 1);
+    apply_adj(ADJ_TEMP, o, a, 1);
+    snprintf(g_status, sizeof(g_status), "%s: %s", o->name, why);
 }
 
 /* ------------------------------------------------------------------ */
@@ -656,7 +769,7 @@ init_style(UiCtx *ctx)
     static const char *const mode_s[]  = { "Mode", "3840x2160" };
     static const char *const rate_s[]  = { "Rate", "144.00" };
     static const char *const state_s[] = { "State", "Unplugged", "Primary" };
-    static const char *const info_s[]  = { "Unplugged", "000x000 mm" };
+    static const char *const toggle_s[] = { "Enabled", "Primary" };
     UiBoxStyle s = {0};
     int w;
 
@@ -683,8 +796,10 @@ init_style(UiCtx *ctx)
     g_status_style = g_info_style;
     g_status_style.margin_l = ui_window_margin(ctx);
 
-    g_adj_style = g_status_style;
-    g_adj_style.bg_color = *ui_theme_box_bg(ctx);
+    g_ls_style[0] = g_list_style;
+    g_ls_style[1] = g_list_style;
+    g_ls_style[1].margin_l = g_info_style.margin_l;
+    g_ls_style[1].margin_r = g_info_style.margin_r;
 
     g_key_w = ui_bold_text_width(ctx, "Temperature") + ui_box_padding(ctx);
 
@@ -692,9 +807,8 @@ init_style(UiCtx *ctx)
     g_rate_w  = max_text(ctx, rate_s, 2);
     g_state_w = max_text(ctx, state_s, 3);
 
-    w = max_text(ctx, info_s, 2);
-    if (ui_bold_text_width(ctx, "No selection") > w)
-        w = ui_bold_text_width(ctx, "No selection");
+    /* checkbox = kwadrat (ROW_H - 4) + 6 px + etykieta, patrz ui_checkbox */
+    w = ROW_H - 4 + 6 + max_text(ctx, toggle_s, 2);
     if (ICON_SIZE + 2 * ui_box_padding(ctx) + 2 > w)
         w = ICON_SIZE + 2 * ui_box_padding(ctx) + 2;
     g_info_w = w + g_info_style.margin_l + g_info_style.margin_r;
@@ -762,29 +876,41 @@ draw_out(UiCtx *ctx, UiRect row, int idx, int mx, int my)
     ui_label_ellipsis(ctx, cell_text(lo.state), out_state(o));
 }
 
+/* przewijana lista: pierwsza widoczna pozycja, liczba pozycji, wiersze */
+typedef struct {
+    int *pos;
+    int  n, vis;
+} Scroll;
+
 static int
-max_scroll(void)
+max_scroll(Scroll sc)
 {
-    return g_nout > VISIBLE_ROWS ? g_nout - VISIBLE_ROWS : 0;
+    return sc.n > sc.vis ? sc.n - sc.vis : 0;
 }
 
 static void
-scroll_list(int delta)
+scroll_by(Scroll sc, int delta)
 {
-    g_scroll += delta;
-    if (g_scroll > max_scroll())
-        g_scroll = max_scroll();
-    if (g_scroll < 0)
-        g_scroll = 0;
+    *sc.pos += delta;
+    if (*sc.pos > max_scroll(sc))
+        *sc.pos = max_scroll(sc);
+    if (*sc.pos < 0)
+        *sc.pos = 0;
+}
+
+static Scroll
+out_scroll(void)
+{
+    return (Scroll){ &g_scroll, g_nout, VISIBLE_ROWS };
 }
 
 /* kropki stron - jak w 7awifi.c / 7atube.c */
 static int
-dots_current(int pages)
+dots_current(Scroll sc, int pages)
 {
-    if (g_scroll >= max_scroll())
+    if (*sc.pos >= max_scroll(sc))
         return pages - 1;
-    return (g_scroll + VISIBLE_ROWS / 2) / VISIBLE_ROWS;
+    return (*sc.pos + sc.vis / 2) / sc.vis;
 }
 
 static int
@@ -800,9 +926,9 @@ dots_start(int visible, int pages, int current)
 }
 
 static void
-draw_scroll_dots(UiCtx *ctx, UiRect track)
+draw_scroll_dots(UiCtx *ctx, UiRect track, Scroll sc)
 {
-    int pages = 1 + (max_scroll() + VISIBLE_ROWS - 1) / VISIBLE_ROWS;
+    int pages = 1 + (max_scroll(sc) + sc.vis - 1) / sc.vis;
     int visible = track.h / SCROLL_DOT_PITCH;
     int current, start, y0, i;
 
@@ -812,17 +938,17 @@ draw_scroll_dots(UiCtx *ctx, UiRect track)
         visible = pages;
     y0 = track.y + (track.h - visible * SCROLL_DOT_PITCH) / 2;
 
-    start = dots_start(visible, pages, dots_current(pages));
+    start = dots_start(visible, pages, dots_current(sc, pages));
     for (i = 0; i < visible; i++) {
         UiRect cell = { track.x, y0 + i * SCROLL_DOT_PITCH, track.w, SCROLL_DOT_PITCH };
         if (ui_hit_test(ctx, cell)) {
-            g_scroll = (start + i) * VISIBLE_ROWS;
-            scroll_list(0);
+            *sc.pos = (start + i) * sc.vis;
+            scroll_by(sc, 0);
             break;
         }
     }
 
-    current = dots_current(pages);
+    current = dots_current(sc, pages);
     start = dots_start(visible, pages, current);
     for (i = 0; i < visible; i++) {
         int cx = track.x + track.w / 2;
@@ -839,7 +965,7 @@ draw_scroll_dots(UiCtx *ctx, UiRect track)
 }
 
 static void
-draw_scrollbar(UiCtx *ctx, UiRect sb)
+draw_scrollbar(UiCtx *ctx, UiRect sb, Scroll sc)
 {
     UiRect up_r    = { sb.x, sb.y, sb.w, ROW_H };
     UiRect down_r  = { sb.x, sb.y + sb.h - ROW_H, sb.w, ROW_H };
@@ -847,9 +973,9 @@ draw_scrollbar(UiCtx *ctx, UiRect sb)
     int up = ui_arrow_button(ctx, up_r, UI_ARROW_UP);
     int down = ui_arrow_button(ctx, down_r, UI_ARROW_DOWN);
 
-    scroll_list(up ? -1 : down ? 1 : 0);
+    scroll_by(sc, up ? -1 : down ? 1 : 0);
     if (track_r.h > 0)
-        draw_scroll_dots(ctx, track_r);
+        draw_scroll_dots(ctx, track_r, sc);
 }
 
 static void
@@ -867,7 +993,7 @@ draw_list(UiCtx *ctx, int w)
     g_list_r = (UiRect) { hdr.x, hdr.y + ROW_H + g_list_style.gap, hdr.w, list_h };
     draw_header(ctx, box, hdr, rows_w);
     draw_scrollbar(ctx, (UiRect) { hdr.x + hdr.w - SCROLLBAR_W, g_list_r.y,
-                                   SCROLLBAR_W, list_h });
+                                   SCROLLBAR_W, list_h }, out_scroll());
     for (i = 0; i < VISIBLE_ROWS; i++) {
         row = ui_box_next_rect(box, ROW_H);
         row.w = rows_w;
@@ -919,27 +1045,35 @@ typedef struct {
     RROutput primary;
 } Layout;
 
+/* listy ustawien pod lista wyjsc, po dwie w wierszu; kazda we wlasnym
+ * boxie z naglowkiem, LS_ROWS wierszy, kolkiem i scrollbarem jak lista
+ * wyjsc. Klik w wiersz = zmiana w g_pend (do Apply). */
+enum { LS_SIZE, LS_RATE, LS_ROT, LS_POS, LS_N };
+#define LS_ROWS 4
+#define LS_TEXT 48
+
+typedef struct {
+    char text[LS_TEXT];
+    int  val;                   /* indeks w o->modes albo rot/pos */
+} LsItem;
+
+static const char *const ls_title[LS_N] = { "Resolution", "Rate", "Rotation", "Position" };
+static int      g_ls_scroll[LS_N];
+static int      g_ls_n[LS_N];      /* liczba pozycji z ostatniej klatki */
+static int      g_ls_cur[LS_N];    /* biezaca pozycja z ostatniej klatki */
+static RROutput g_ls_out[LS_N];    /* wyjscie z ostatniej klatki */
+static UiRect   g_ls_r[LS_N];      /* wiersze listy, do kolka myszy */
+
 static Pend      g_pend;
 static Layout    g_saved;       /* stan sprzed Apply, do Revert */
 static long long g_confirm_ms;  /* termin Keep, 0 = nic nie czeka */
 static int       g_xerr;
 
-static long long
-now_ms(void)
-{
-    struct timespec ts;
-
-    clock_gettime(CLOCK_MONOTONIC, &ts);
-    return (long long)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
-}
-
-/* sekundy do automatycznego Revert, w gore */
+/* sekundy do automatycznego Revert trybu, w gore */
 static int
 confirm_left(void)
 {
-    long long left = g_confirm_ms - now_ms();
-
-    return left > 0 ? (int)((left + 999) / 1000) : 0;
+    return secs_left(g_confirm_ms);
 }
 
 static const ModeInfo *
@@ -1022,52 +1156,24 @@ same_size(const ModeInfo *a, const ModeInfo *b)
     return a->w == b->w && a->h == b->h;
 }
 
-/* poprzedni/nastepny rozmiar (pierwsze wystapienie kazdego rozmiaru w
- * kolejnosci serwera), z odswiezaniem najblizszym biezacemu */
+/* rozmiar trybu o->modes[idx], z odswiezaniem najblizszym biezacemu */
 static void
-cycle_size(const Out *o, int dir)
+pick_size(const Out *o, int idx)
 {
     const ModeInfo *cur = out_mode(o, g_pend.mode);
-    int sizes[MAX_MODES], n = 0, at = 0, i, j, best = -1;
-    double d, bd = 0;
+    int i, best = idx;
+    double d, bd = -1;
 
     for (i = 0; i < o->nmodes; i++) {
-        for (j = 0; j < i && !same_size(&o->modes[i], &o->modes[j]); j++)
-            ;
-        if (j < i)
-            continue;
-        if (cur && same_size(&o->modes[i], cur))
-            at = n;
-        sizes[n++] = i;
-    }
-    at += dir;
-    if (at < 0 || at >= n)
-        return;
-    for (i = 0; i < o->nmodes; i++) {
-        if (!same_size(&o->modes[i], &o->modes[sizes[at]]))
+        if (!same_size(&o->modes[i], &o->modes[idx]))
             continue;
         d = fabs(o->modes[i].rate - (cur ? cur->rate : 60.0));
-        if (best < 0 || d < bd) {
+        if (bd < 0 || d < bd) {
             best = i;
             bd = d;
         }
     }
     g_pend.mode = o->modes[best].id;
-}
-
-static void
-cycle_rate(const Out *o, int dir)
-{
-    const ModeInfo *cur = out_mode(o, g_pend.mode);
-    int i;
-
-    if (!cur)
-        return;
-    for (i = (int)(cur - o->modes) + dir; i >= 0 && i < o->nmodes; i += dir)
-        if (same_size(&o->modes[i], cur) && o->modes[i].rate != cur->rate) {
-            g_pend.mode = o->modes[i].id;
-            return;
-        }
 }
 
 static void
@@ -1372,15 +1478,18 @@ pend_sync(void)
         pend_reset(o);
 }
 
-/* Enabled/Primary pod info, dolny rowno z dolem listy */
+/* Enabled/Primary pod boxem z ikona, dolny rowno z dolem listy */
 static void
-draw_toggles(UiCtx *ctx, const Out *o, UiRect r)
+draw_toggles(UiCtx *ctx, int x, int w)
 {
+    const Out *o = sel_out();
     int on = g_pend.on, primary = g_pend.primary;
+    UiRect r = { x + g_info_style.margin_l,
+                 g_list_r.y + g_list_r.h - 2 * ROW_H - g_list_style.gap,
+                 w - g_info_style.margin_l - g_info_style.margin_r, ROW_H };
 
     if (!o || g_confirm_ms || (o->nmodes == 0 && o->crtc == None))
         return;
-    r.y = g_list_r.y + g_list_r.h - 2 * ROW_H - g_list_style.gap;
     if (ui_checkbox(ctx, r, "Enabled", &on)) {
         g_pend.on = on;
         if (!on)
@@ -1394,27 +1503,57 @@ draw_toggles(UiCtx *ctx, const Out *o, UiRect r)
 static void
 draw_info(UiCtx *ctx, int x, int w)
 {
-    const Out *o = sel_out();
-    char size[32];
-    UiRect r;
-    int bold;
-
     draw_icon_box(ctx, x, w);
-    r = (UiRect) { x + g_info_style.margin_l, below_box(ctx, "icon", 0),
-                   w - g_info_style.margin_l - g_info_style.margin_r, ROW_H };
+    draw_toggles(ctx, x, w);
+}
+
+/* wiersz pod boxem listy, wyrownany z jej trescia: nazwa wyjscia
+ * pogrubiona, za nia stan i rozmiar w mm */
+static void
+draw_out_info(UiCtx *ctx, int y)
+{
+    const Out *o = sel_out();
+    char text[64];
+    int bold, nw;
+
     bold = ui_set_bold(ctx, 1);
-    ui_label_ellipsis(ctx, r, o ? o->name : "No selection");
+    nw = ui_text_width(ctx, o ? o->name : "No selection");
+    if (nw > g_list_r.w)
+        nw = g_list_r.w;
+    ui_label_ellipsis(ctx, (UiRect){ g_list_r.x, y, nw, ROW_H },
+                      o ? o->name : "No selection");
     ui_set_bold(ctx, bold);
-    draw_toggles(ctx, o, r);
-    if (!o)
+    if (!o || nw + COL_GAP >= g_list_r.w)
         return;
-    r.y += ROW_H;
-    ui_label_centered(ctx, r, out_state(o));
-    if (o->mm_w > 0 && o->mm_h > 0) {
-        snprintf(size, sizeof(size), "%lux%lu mm", o->mm_w, o->mm_h);
-        r.y += ROW_H;
-        ui_label_centered(ctx, r, size);
-    }
+    if (o->mm_w > 0 && o->mm_h > 0)
+        snprintf(text, sizeof(text), "%s, %lux%lu mm", out_state(o), o->mm_w, o->mm_h);
+    else
+        snprintf(text, sizeof(text), "%s", out_state(o));
+    ui_label_ellipsis(ctx, (UiRect){ g_list_r.x + nw + COL_GAP, y,
+                                     g_list_r.w - nw - COL_GAP, ROW_H }, text);
+}
+
+/* pole z ostatnia komenda uruchomiona forkiem, pod wierszem przyciskow.
+ * Tylko do odczytu jak DrawCmdRow w 7aroot.c: pole pokazuje kopie g_cmd
+ * przepisywana co klatke, a fokus zdejmowany od razu po kliknieciu */
+static void
+draw_cmd_row(UiCtx *ctx, int y, int win_w)
+{
+    static char shown[sizeof(g_cmd)];
+    int cur = 0;
+    int inset = ui_window_margin(ctx) + 1 + ui_box_padding(ctx);
+    int bold = ui_set_bold(ctx, 1);
+    int lw = ui_text_width(ctx, "Command:");
+
+    memcpy(shown, g_cmd, sizeof(shown));
+    ui_label(ctx, (UiRect){ inset, y, lw, ROW_H }, "Command:");
+    ui_set_bold(ctx, bold);
+    if (win_w - 2 * inset - lw - COL_GAP > 0)
+        ui_textbox(ctx, (UiRect){ inset + lw + COL_GAP, y,
+                                  win_w - 2 * inset - lw - COL_GAP, ROW_H },
+                   shown, (int)sizeof(shown), &cur);
+    if (ui_has_focus(ctx, shown))
+        ui_set_focus(ctx, NULL);
 }
 
 /* Suwak jak DrawSlider w 7avol.c: tor wygladajacy jak ui_meter,
@@ -1470,90 +1609,66 @@ draw_adj_row(UiCtx *ctx, UiRect row, int id, const Adj *a)
     }
 }
 
-static void
-draw_adj(UiCtx *ctx, int y, int w)
-{
-    const Out *o;
-    const Adj *a;
-    UiBox *box;
-    int id;
-
-    update_drag(ctx);
-    a = adj_current(&o);
-    box = ui_box_begin(ctx, "adj", 0, y, w, &g_adj_style);
-    for (id = 0; id < ADJ_N; id++)
-        draw_adj_row(ctx, ui_box_next_rect(box, ROW_H), id, a);
-    ui_box_end(box);
-}
-
-/* [<] tekst [>]; zwraca -1/+1 po kliknieciu strzalki, bez strzalek gdy
- * !active. Strzalka rysowana PO przycisku, inaczej tlo ja zakryje. */
+/* pozycje listy pola which dla wyjscia o; *cur = pozycja biezacej wartosci */
 static int
-spinner(UiCtx *ctx, UiRect r, const char *text, int active)
+ls_items(const Out *o, int which, LsItem *it, int *cur)
 {
-    UiRect left = { r.x, r.y, ROW_H, r.h };
-    UiRect right = { r.x + r.w - ROW_H, r.y, ROW_H, r.h };
-    int step = 0;
+    const ModeInfo *m = out_mode(o, g_pend.mode), *mi;
+    const Out *ref = ref_out(o->id);
+    int i, j, n = 0;
 
-    ui_label_centered(ctx, (UiRect){ r.x + ROW_H, r.y, r.w - 2 * ROW_H, r.h }, text);
-    if (!active)
-        return 0;
-    if (ui_button(ctx, left, ""))
-        step = -1;
-    ui_draw_arrow(ctx, left, UI_ARROW_LEFT);
-    if (ui_button(ctx, right, ""))
-        step = 1;
-    ui_draw_arrow(ctx, right, UI_ARROW_RIGHT);
-    return step;
-}
-
-static int
-field(UiCtx *ctx, UiRect r, const char *key, const char *text, int active)
-{
-    int bold = ui_set_bold(ctx, 1);
-
-    ui_label(ctx, (UiRect){ r.x, r.y, g_key_w, r.h }, key);
-    ui_set_bold(ctx, bold);
-    return spinner(ctx, (UiRect){ r.x + g_key_w, r.y, r.w - g_key_w, r.h }, text, active);
-}
-
-static void
-draw_mode_row(UiCtx *ctx, UiRect row, const Out *o, int active)
-{
-    const ModeInfo *m = o ? out_mode(o, g_pend.mode) : NULL;
-    int half = (row.w - BOX_GAP) / 2, d;
-    char size[24] = "-", rate[16] = "-";
-
-    if (m) {
-        snprintf(size, sizeof(size), "%dx%d", m->w, m->h);
-        snprintf(rate, sizeof(rate), "%.2f Hz", m->rate);
+    *cur = 0;
+    if (which == LS_ROT || which == LS_POS) {
+        if (which == LS_POS && !ref)
+            return 0;
+        n = which == LS_ROT ? 4 : POS_N;
+        for (i = 0; i < n; i++) {
+            if (which == LS_ROT)
+                snprintf(it[i].text, LS_TEXT, "%s", rot_name[i]);
+            else
+                snprintf(it[i].text, LS_TEXT, "%s %s", pos_name[i], ref->name);
+            it[i].val = i;
+        }
+        *cur = which == LS_ROT ? g_pend.rot : g_pend.pos;
+        return n;
     }
-    d = field(ctx, (UiRect){ row.x, row.y, half, row.h }, "Resolution", size, active && m);
-    if (d)
-        cycle_size(o, d);
-    d = field(ctx, (UiRect){ row.x + row.w - half, row.y, half, row.h }, "Rate", rate,
-              active && m);
-    if (d)
-        cycle_rate(o, d);
+    if (!m)
+        return 0;
+    for (i = 0; i < o->nmodes && n < MAX_MODES; i++) {
+        mi = &o->modes[i];
+        if (which == LS_RATE && !same_size(mi, m))
+            continue;
+        /* jedna pozycja na rozmiar (LS_SIZE) albo na odswiezanie (LS_RATE) */
+        for (j = 0; j < i; j++)
+            if (same_size(&o->modes[j], mi)
+                && (which == LS_SIZE || o->modes[j].rate == mi->rate))
+                break;
+        if (j < i)
+            continue;
+        if (which == LS_SIZE ? same_size(mi, m) : mi->rate == m->rate)
+            *cur = n;
+        if (which == LS_SIZE)
+            snprintf(it[n].text, LS_TEXT, "%dx%d", mi->w, mi->h);
+        else
+            snprintf(it[n].text, LS_TEXT, "%.2f Hz", mi->rate);
+        it[n++].val = i;
+    }
+    return n;
 }
 
 static void
-draw_place_row(UiCtx *ctx, UiRect row, const Out *o, int active)
+ls_pick(const Out *o, int which, int val)
 {
-    const Out *ref = o ? ref_out(o->id) : NULL;
-    int half = (row.w - BOX_GAP) / 2, d;
-    char pos[48] = "-";
+    const ModeInfo *m = out_mode(o, g_pend.mode);
 
-    if (ref)
-        snprintf(pos, sizeof(pos), "%s %s", pos_name[g_pend.pos], ref->name);
-    d = field(ctx, (UiRect){ row.x, row.y, half, row.h }, "Rotation",
-              active ? rot_name[g_pend.rot] : "-", active);
-    if (d)
-        g_pend.rot = (g_pend.rot + 4 + d) % 4;
-    d = field(ctx, (UiRect){ row.x + row.w - half, row.y, half, row.h }, "Position", pos,
-              active && ref);
-    if (d)
-        g_pend.pos = (g_pend.pos + POS_N + d) % POS_N;
+    if (which == LS_SIZE)
+        pick_size(o, val);
+    else if (which == LS_RATE && m && o->modes[val].rate != m->rate)
+        g_pend.mode = o->modes[val].id;
+    else if (which == LS_ROT)
+        g_pend.rot = val;
+    else if (which == LS_POS)
+        g_pend.pos = val;
 }
 
 /* Apply/Reset, a po Apply pytanie Keep/Revert z odliczaniem */
@@ -1593,16 +1708,188 @@ draw_apply_row(UiCtx *ctx, UiRect row, const Out *o)
 }
 
 static void
-draw_settings(UiCtx *ctx, int y, int w)
+ls_row(UiCtx *ctx, UiRect row, const LsItem *it, int active, int sel, int mx, int my)
+{
+    if (sel || (active && in_rect(row, mx, my)))
+        ui_fill_round_rect(ctx, row, ui_theme_accent(ctx));
+    ui_label_ellipsis(ctx, cell_text(row), it->text);
+}
+
+/* jedna lista ustawien w boxie (x, y, w) */
+static void
+draw_ls(UiCtx *ctx, int which, int x, int y, int w, const Out *o, int active)
+{
+    static const char *const ids[LS_N] = { "ls_size", "ls_rate", "ls_rot", "ls_pos" };
+    LsItem it[MAX_MODES];
+    Scroll sc = { &g_ls_scroll[which], 0, LS_ROWS };
+    const UiBoxStyle *st = which % 2 ? &g_ls_style[1] : &g_ls_style[0];
+    UiBox *box;
+    UiRect hdr, row, strip;
+    int cur = -1, i, mx, my, rows_w;
+
+    if (o)
+        sc.n = ls_items(o, which, it, &cur);
+    /* nowe wyjscie albo zmiana wartosci: biezaca pozycja ma byc widoczna */
+    if (o && (o->id != g_ls_out[which] || cur != g_ls_cur[which])) {
+        if (cur < *sc.pos || cur >= *sc.pos + LS_ROWS)
+            *sc.pos = cur - LS_ROWS / 2;
+        g_ls_out[which] = o->id;
+        g_ls_cur[which] = cur;
+    }
+    scroll_by(sc, 0);
+    g_ls_n[which] = sc.n;
+
+    ui_mouse_state(ctx, &mx, &my, NULL);
+    box = ui_box_begin(ctx, ids[which], x, y, w, st);
+    hdr = ui_box_next_rect(box, ROW_H);
+    strip = ui_box_header_strip(box, hdr);
+    ui_header_cell(ctx, strip, hdr.x + UI_CELL_PAD, ls_title[which]);
+    rows_w = hdr.w - SCROLLBAR_W - COL_GAP;
+    g_ls_r[which] = (UiRect){ hdr.x, hdr.y + ROW_H + st->gap, hdr.w,
+                              LS_ROWS * ROW_H + (LS_ROWS - 1) * st->gap };
+    draw_scrollbar(ctx, (UiRect){ hdr.x + hdr.w - SCROLLBAR_W, g_ls_r[which].y,
+                                  SCROLLBAR_W, g_ls_r[which].h }, sc);
+    for (i = 0; i < LS_ROWS; i++) {
+        row = ui_box_next_rect(box, ROW_H);
+        row.w = rows_w;
+        if (*sc.pos + i >= sc.n)
+            continue;
+        if (active && ui_hit_test(ctx, row))
+            ls_pick(o, which, it[*sc.pos + i].val);
+        ls_row(ctx, row, &it[*sc.pos + i], active, *sc.pos + i == cur, mx, my);
+    }
+    ui_box_end(box);
+}
+
+static int
+ls_box_height(void)
+{
+    return BOX_MARGIN_TB + 2 + 4 + (LS_ROWS + 1) * ROW_H + LS_ROWS * 2 + BOX_MARGIN_TB;
+}
+
+/* dwa wiersze po dwie listy; zwraca y pod nimi */
+static int
+draw_lists(UiCtx *ctx, int y, int w)
 {
     const Out *o = sel_out();
     int active = o && g_pend.on && !g_confirm_ms;
-    UiBox *box = ui_box_begin(ctx, "set", 0, y, w, &g_adj_style);
+    int half = w / 2, i;
 
-    draw_mode_row(ctx, ui_box_next_rect(box, ROW_H), o, active);
-    draw_place_row(ctx, ui_box_next_rect(box, ROW_H), o, active);
-    draw_apply_row(ctx, ui_box_next_rect(box, ROW_H), o);
-    ui_box_end(box);
+    for (i = 0; i < LS_N; i++)
+        draw_ls(ctx, i, i % 2 ? half : 0, y + i / 2 * ls_box_height(),
+                i % 2 ? w - half : half, o, active);
+    return y + 2 * ls_box_height();
+}
+
+/* zakladki nad ustawieniami: tryb (listy + Apply) i kolor (suwaki
+ * jasnosci/temperatury - dzialaja od razu, bez Apply) */
+enum { TAB_MODE, TAB_COLOR, TAB_N };
+static int g_tab;
+
+/* Sama gorna krawedz rowka pod zakladkami, wzorem DrawTopLine w
+ * utils/7ascan.c. Rysowac PRZED zakladkami (aktywna wymazuje linie). */
+static void
+draw_top_line(UiCtx *ctx, int win_w, int y)
+{
+    const UiBoxStyle *st = &g_list_style;
+    int bw = st->border_w;
+    int x0 = st->margin_l, w = win_w - st->margin_l - g_info_style.margin_r;
+    UiRect outer = { x0 - 4 * ROW_H, y, w + 8 * ROW_H, 4 * ROW_H };
+
+    if (bw <= 0)
+        return;
+    ui_set_clip(ctx, (UiRect){ x0, y, w, 2 * bw + 1 });
+    ui_draw_groove(ctx, outer, bw, &st->border_color, ui_theme_bg(ctx));
+    ui_clear_clip(ctx);
+}
+
+static int
+draw_tabs(UiCtx *ctx, int y, int win_w)
+{
+    static const char *labels[TAB_N] = { "Mode", "Color" };
+    UiBoxStyle st = g_list_style;
+    UiRect r = { st.margin_l + TAB_INDENT, y,
+                 win_w - st.margin_l - g_info_style.margin_r - 2 * TAB_INDENT, TAB_H };
+
+    /* tresc zakladek bez boxa - aktywna w kolorze okna, jak w 7ascan.c */
+    st.transparent = 1;
+    draw_top_line(ctx, win_w, y + TAB_H);
+    ui_tabs(ctx, r, labels, TAB_N, &g_tab, &st);
+    return y + TAB_H;
+}
+
+static int
+apply_row_height(void)
+{
+    return BOX_MARGIN_TB + ROW_H + BOX_MARGIN_TB;
+}
+
+/* zakladka Mode: listy i wiersz Apply bez boxa, wyrownany z trescia boxow */
+static void
+draw_mode_tab(UiCtx *ctx, int y, int w)
+{
+    int inset = ui_window_margin(ctx) + 1 + ui_box_padding(ctx);
+
+    y = draw_lists(ctx, y, w);
+    draw_apply_row(ctx, (UiRect){ inset, y + BOX_MARGIN_TB, w - 2 * inset, ROW_H },
+                   sel_out());
+}
+
+/* Keep/Revert pod suwakami jak w draw_apply_row; bez przeciagania, zeby
+ * pytanie nie mignelo w trakcie */
+static void
+draw_adj_confirm(UiCtx *ctx, UiRect row)
+{
+    int bw = ui_button_width(ctx, "Revert");
+    UiRect b2, b1;
+    char text[64];
+
+    if (!g_adj_confirm_ms || g_drag)
+        return;
+    if (ui_button_width(ctx, "Keep") > bw)
+        bw = ui_button_width(ctx, "Keep");
+    b2 = (UiRect){ row.x + row.w - bw, row.y, bw, row.h };
+    b1 = (UiRect){ b2.x - BOX_GAP - bw, row.y, bw, row.h };
+    snprintf(text, sizeof(text), "Keep these colors? Reverting in %d s",
+             secs_left(g_adj_confirm_ms));
+    ui_label_ellipsis(ctx, (UiRect){ row.x, row.y, b1.x - BOX_GAP - row.x, row.h }, text);
+    if (ui_button(ctx, b1, "Revert"))
+        adj_revert("reverted");
+    if (g_adj_confirm_ms && ui_button(ctx, b2, "Keep"))
+        adj_keep();
+}
+
+/* zakladka Color: suwaki z wyraznym odstepem, bez boxa */
+static void
+draw_color_tab(UiCtx *ctx, int y, int w)
+{
+    const Out *o;
+    const Adj *a;
+    int inset = ui_window_margin(ctx) + 1 + ui_box_padding(ctx);
+    UiRect row = { inset, y + ADJ_GAP, w - 2 * inset, ROW_H };
+    int id;
+
+    update_drag(ctx);
+    a = adj_current(&o);
+    for (id = 0; id < ADJ_N; id++) {
+        draw_adj_row(ctx, row, id, a);
+        row.y += ROW_H + ADJ_GAP;
+    }
+    draw_adj_confirm(ctx, row);
+}
+
+/* box listy wyjsc, wiersz checkboxow, zakladki, tresc zakladki Mode
+ * (wyzszej z dwoch), box statusu */
+static int
+window_height(void)
+{
+    return BOX_MARGIN_TB + 2 + 4 + (VISIBLE_ROWS + 1) * ROW_H + VISIBLE_ROWS * 2
+         + BOX_MARGIN_TB
+         + ROW_H + BOX_MARGIN_TB
+         + TAB_H
+         + 2 * ls_box_height() + apply_row_height()
+         + ROW_H + BOX_MARGIN_TB
+         + BOX_MARGIN_TB + 2 + 4 + ROW_H + BOX_MARGIN_TB;
 }
 
 static void
@@ -1610,16 +1897,32 @@ draw(UiCtx *ctx, int win_w)
 {
     UiBox *box;
     UiRect r;
-    int list_w = win_w - g_info_w, h;
+    int list_w = win_w - g_info_w, h, i;
 
     pend_sync();
     draw_list(ctx, list_w);
     draw_info(ctx, list_w, g_info_w);
     h = below_box(ctx, "list", 0);
-    draw_settings(ctx, h, win_w);
-    h = below_box(ctx, "set", h);
-    draw_adj(ctx, h, win_w);
-    h = below_box(ctx, "adj", h);
+    draw_out_info(ctx, h);
+    if (g_confirm_ms)
+        g_tab = TAB_MODE;       /* Keep/Revert jest na zakladce Mode */
+    else if (g_adj_confirm_ms)
+        g_tab = TAB_COLOR;      /* a suwakow na Color */
+    h = draw_tabs(ctx, h + ROW_H + BOX_MARGIN_TB, win_w);
+    for (i = 0; i < LS_N; i++)
+        g_ls_r[i] = (UiRect){ 0, 0, 0, 0 };
+    if (g_tab == TAB_MODE) {
+        /* g_adj_r zerowane tylko tu: na Color update_drag potrzebuje
+         * prostokatow z poprzedniej klatki, zanim draw_adj_row je odswiezy */
+        for (i = 0; i < ADJ_N; i++)
+            g_adj_r[i] = (UiRect){ 0, 0, 0, 0 };
+        g_drag = 0;
+        draw_mode_tab(ctx, h, win_w);
+    } else
+        draw_color_tab(ctx, h, win_w);
+    h += 2 * ls_box_height() + apply_row_height();
+    draw_cmd_row(ctx, h, win_w);
+    h += ROW_H + BOX_MARGIN_TB;
     box = ui_box_begin(ctx, "status", 0, h, win_w, &g_status_style);
     r = ui_box_next_rect(box, ROW_H);
     if (r.w > 0)
@@ -1637,17 +1940,6 @@ frame(UiCtx *ctx, int win_w)
     ui_begin_frame(ctx);
     draw(ctx, win_w);
     ui_end_frame(ctx);
-}
-
-/* jak window_height w 7awifi.c: box listy + box statusu */
-static int
-window_height(void)
-{
-    return BOX_MARGIN_TB + 2 + 4 + (VISIBLE_ROWS + 1) * ROW_H + VISIBLE_ROWS * 2
-         + BOX_MARGIN_TB
-         + BOX_MARGIN_TB + 2 + 4 + 3 * ROW_H + 2 * 2 + BOX_MARGIN_TB
-         + BOX_MARGIN_TB + 2 + 4 + ADJ_N * ROW_H + (ADJ_N - 1) * 2 + BOX_MARGIN_TB
-         + BOX_MARGIN_TB + 2 + 4 + ROW_H + BOX_MARGIN_TB;
 }
 
 static void
@@ -1677,7 +1969,9 @@ main(int argc, char **argv)
     XEvent   ev;
     int      screen, win_w, win_h, win_x = 0, win_y = 0, min_w, min_h;
     int      geom_x = 0, geom_y = 0, geom_mask = 0, running = 1, redraw = 1, i;
-    int      rr_err, rr_major = 0, rr_minor = 0, reread = 1, shown_left = -1;
+    int      rr_err, rr_major = 0, rr_minor = 0, reread = 1, shown_left = -1,
+             shown_adj_left = -1;
+    long long next_poll = 0;
     unsigned geom_w = 0, geom_h = 0;
     char     title[128]   = "7adisplay";
     char     app_name[64] = "7adisplay";
@@ -1795,12 +2089,16 @@ main(int argc, char **argv)
             }
             if (ev.type == ButtonPress
                 && (ev.xbutton.button == Button4 || ev.xbutton.button == Button5)) {
+                for (i = 0; i < LS_N; i++)
+                    if (in_rect(g_ls_r[i], ev.xbutton.x, ev.xbutton.y))
+                        scroll_by((Scroll){ &g_ls_scroll[i], g_ls_n[i], LS_ROWS },
+                                  ev.xbutton.button == Button4 ? -1 : 1);
                 for (i = 0; i < ADJ_N; i++)
                     if (in_rect(g_adj_r[i], ev.xbutton.x, ev.xbutton.y))
                         adj_step(i, ev.xbutton.button == Button4 ? 1 : -1);
                 if (ev.xbutton.x >= g_list_r.x && ev.xbutton.x < g_list_r.x + g_list_r.w
                     && ev.xbutton.y >= g_list_r.y && ev.xbutton.y < g_list_r.y + g_list_r.h)
-                    scroll_list(ev.xbutton.button == Button4 ? -1 : 1);
+                    scroll_by(out_scroll(), ev.xbutton.button == Button4 ? -1 : 1);
                 redraw = 1;
                 continue;
             }
@@ -1860,10 +2158,12 @@ main(int argc, char **argv)
             read_outputs();
             if (!keep)
                 g_pend.id = None;
-            scroll_list(0);
+            scroll_by(out_scroll(), 0);
             /* wlasne zmiany Backlight w trakcie przeciagania tez tu wracaja */
-            for (i = 0; i < g_nadj && !g_drag; i++)
+            for (i = 0; i < g_nadj && !g_drag && !g_adj_confirm_ms; i++) {
                 adj_sync(&g_adj[i]);
+                g_adj[i].kept_bright = g_adj[i].bright;
+            }
             reread = 0;
             redraw = 1;
         }
@@ -1872,6 +2172,20 @@ main(int argc, char **argv)
                 revert_layout("No answer - reverted");
             if (confirm_left() != shown_left) {
                 shown_left = confirm_left();
+                redraw = 1;
+            }
+        }
+        if (g_tab == TAB_COLOR && !g_drag && !g_adj_confirm_ms
+            && now_ms() >= next_poll) {
+            if (adj_poll())
+                redraw = 1;
+            next_poll = now_ms() + POLL_MS;
+        }
+        if (g_adj_confirm_ms && !g_drag) {
+            if (secs_left(g_adj_confirm_ms) == 0)
+                adj_revert("no answer - reverted");
+            if (secs_left(g_adj_confirm_ms) != shown_adj_left) {
+                shown_adj_left = secs_left(g_adj_confirm_ms);
                 redraw = 1;
             }
         }
@@ -1891,7 +2205,8 @@ main(int argc, char **argv)
                 continue;
             FD_ZERO(&rfds);
             FD_SET(xfd, &rfds);
-            if (select(xfd + 1, &rfds, NULL, NULL, g_confirm_ms ? &tick : NULL) < 0
+            if (select(xfd + 1, &rfds, NULL, NULL, g_confirm_ms || g_adj_confirm_ms || g_tab == TAB_COLOR
+                       ? &tick : NULL) < 0
                 && errno != EINTR)
                 break;
         }
@@ -1900,6 +2215,9 @@ main(int argc, char **argv)
     /* zamkniecie okna bez Keep = jak brak odpowiedzi */
     if (g_confirm_ms)
         revert_layout("Reverted");
+    if (g_adj_confirm_ms)
+        adj_revert("reverted");
+    XFlush(dpy);
     if (g_icon != None)
         XFreePixmap(dpy, g_icon);
     vicon_free(dpy, &g_vicon);
