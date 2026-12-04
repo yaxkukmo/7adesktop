@@ -42,7 +42,9 @@
  * rozszerzenia albo @empty/@exec/@dir/@link/@file, patrz
  * run.icons.sample); sciezki wzgledne wzgledem zasobu 7aRun.iconPath.
  * stat tylko przy zmianie celu, .svg ladowany leniwie przy pierwszym
- * uzyciu (max MAX_ICONS linii); brak dopasowania = terminal_48.xbm.
+ * uzyciu (max MAX_ICONS linii); bez @dir katalog = _dir.svg, a bez
+ * @file plik = _file.svg z iconPath, bez @empty puste pole = .svg z
+ * zasobu 7aRun.boxIcon; brak dopasowania = terminal_48.xbm.
  *
  * Uruchomienie: fork + setsid + execl("/bin/sh", "sh", "-c", cmd) i
  * natychmiastowe wyjscie apki (jak dmenu) - powloka, bo wpisany tekst to
@@ -92,7 +94,8 @@
 #define V_MARGIN        6
 #define BOX_PAD_V       4
 #define WIN_W           420
-#define ICON_SIZE       48
+#define ICON_PAD        3     /* odstep ikony od obrysu boxa */
+#define ICON_SIZE       58   /* .svg w boxie ikony; terminal_48 na srodku */
 #define MAX_ICONS       64    /* linii w ~/.7a/run.icons */
 #define ICON_KEYS       96    /* klucze jednej linii */
 #define ICON_PATH       256
@@ -122,6 +125,7 @@ static char g_query[QUERY_LEN] = "";
 static int  g_cursor = 0;
 static char g_filtered[QUERY_LEN] = "";  /* zapytanie ostatniego Filter() */
 static int  g_sel = -1;       /* indeks w g_matches */
+static int  g_picked = 0;     /* g_sel wybrany strzalkami od ostatniego Filter() */
 static int  g_scroll = 0;
 static UiRect g_list_r;       /* wiersze z OSTATNIEJ klatki, jak w 7atube.c */
 
@@ -562,6 +566,7 @@ Filter(void)
         FilterProgs();
     }
     g_sel = g_nmatch ? 0 : -1;
+    g_picked = 0;
     g_scroll = 0;
 }
 
@@ -680,6 +685,7 @@ MoveSel(int delta)
 {
     if (g_nmatch == 0)
         return;
+    g_picked = 1;
     g_sel += delta;
     if (g_sel < 0) g_sel = 0;
     if (g_sel >= g_nmatch) g_sel = g_nmatch - 1;
@@ -690,6 +696,23 @@ MoveSel(int delta)
 /* ------------------------------------------------------------------ */
 /* Ikony                                                               */
 /* ------------------------------------------------------------------ */
+
+/* Sciezka ikony: "/..." bez zmian, "~/..." od $HOME, reszta wzgledem base.
+ * 0 = za dluga. */
+static int
+IconPath(const char *base, const char *file, char *out, size_t outsz)
+{
+    const char *home = getenv("HOME");
+    int n;
+
+    if (file[0] == '/')
+        n = snprintf(out, outsz, "%s", file);
+    else if (file[0] == '~' && file[1] == '/')
+        n = snprintf(out, outsz, "%s%s", home ? home : "", file + 1);
+    else
+        n = snprintf(out, outsz, "%s/%s", base, file);
+    return n > 0 && (size_t)n < outsz;
+}
 
 /* ~/.7a/run.icons: "klucze|ikona.svg", klucze rozdzielone spacjami.
  * Sciezka wzgledna = wzgledem zasobu 7aRun.iconPath. Brak pliku to nie
@@ -729,13 +752,7 @@ LoadIcons(const char *base)
             len++;
         }
         m->keys[len] = '\0';
-        if (file[0] == '/')
-            n = snprintf(m->path, sizeof(m->path), "%s", file);
-        else if (file[0] == '~' && file[1] == '/')
-            n = snprintf(m->path, sizeof(m->path), "%s%s", home ? home : "", file + 1);
-        else
-            n = snprintf(m->path, sizeof(m->path), "%s/%s", base, file);
-        if (len > 1 && n > 0 && n < (int)sizeof(m->path))
+        if (len > 1 && IconPath(base, file, m->path, sizeof(m->path)))
             g_nicons++;
     }
     fclose(fp);
@@ -756,35 +773,36 @@ FindIcon(const char *key)
     return -1;
 }
 
-/* Cel ikony: pusty = "", sciezka = zaznaczony wpis listy w trybie
- * sciezki albo wpisana sciezka (ostatni wyraz od '/' lub "~/"),
- * cokolwiek innego = program (" "). */
+/* Cel ikony: pusty = "", w trybie sciezki zaznaczony wpis listy, inaczej
+ * ostatni wyraz pola: jedyny wyraz bez '/' = program (" "), reszta =
+ * sciezka ("~/" od $HOME, wzgledna od katalogu biezacego, jak w sh -c). */
 static void
 IconTarget(char *out, size_t outsz)
 {
     const char *home = getenv("HOME");
-    int start = PathStart(g_query), end, n;
-    const char *q = g_query;
+    int start, end, first, n;
 
-    while (*q == ' ' || *q == '\t')
-        q++;
-    if (*q == '\0') {
+    for (first = 0; g_query[first] == ' ' || g_query[first] == '\t'; first++)
+        ;
+    for (end = (int)strlen(g_query); end > first &&
+         (g_query[end - 1] == ' ' || g_query[end - 1] == '\t'); end--)
+        ;
+    if (end == first) {
         out[0] = '\0';
         return;
     }
-    if (g_pathmode && g_sel >= 0 && g_sel < g_nmatch) {
+    for (start = end; start > first && g_query[start - 1] != ' ' &&
+         g_query[start - 1] != '\t'; start--)
+        ;
+    if (g_pathmode && g_sel >= 0 && g_sel < g_nmatch)
         n = snprintf(out, outsz, "%s%s", g_fdir, g_fpool + g_fname[g_fmatches[g_sel]]);
-    } else if (start >= 0) {
-        for (end = start; g_query[end] && g_query[end] != ' '; end++)
-            ;
-        if (g_query[start] == '~' && g_query[start + 1] == '/')
-            n = snprintf(out, outsz, "%s%.*s", home ? home : "",
-                         end - start - 1, g_query + start + 1);
-        else
-            n = snprintf(out, outsz, "%.*s", end - start, g_query + start);
-    } else {
+    else if (start == first && !memchr(g_query + start, '/', (size_t)(end - start)))
         n = -1;
-    }
+    else if (g_query[start] == '~' && g_query[start + 1] == '/')
+        n = snprintf(out, outsz, "%s%.*s", home ? home : "",
+                     end - start - 1, g_query + start + 1);
+    else
+        n = snprintf(out, outsz, "%.*s", end - start, g_query + start);
     if (n < 0 || (size_t)n >= outsz)
         snprintf(out, outsz, " ");
 }
@@ -854,6 +872,23 @@ CurrentIcon(UiCtx *ctx)
     return m->state > 0 ? icon : -1;
 }
 
+/* Domyslna ikona dla klucza, ktorego nie ma w run.icons (np. katalogi =
+ * _dir.svg, pliki = _file.svg, puste pole = 7aRun.boxIcon; brak pliku =
+ * wbudowana ikona). Wolac po LoadIcons. */
+static void
+AddDefaultIcon(const char *base, const char *key, const char *file)
+{
+    IconMap *m;
+
+    if (g_nicons >= MAX_ICONS || FindIcon(key) >= 0)
+        return;
+    m = &g_icons[g_nicons];
+    if (!IconPath(base, file, m->path, sizeof(m->path)))
+        return;
+    snprintf(m->keys, sizeof(m->keys), " %s ", key);
+    g_nicons++;
+}
+
 /* ------------------------------------------------------------------ */
 /* Rysowanie                                                           */
 /* ------------------------------------------------------------------ */
@@ -868,25 +903,52 @@ BoxHeightForRows(int n)
  * w srodku pionowa kreska nad kazdym '/' sciezki. Pole nie przewija
  * tekstu (stale TEXT_PAD od lewej), wiec x '/' = szerokosc tekstu przed
  * nim; kreski na obrysie i poza nim pomijane. */
-static void
-DrawPathHeader(UiCtx *ctx, UiRect hdr)
+static int
+SlashX(UiCtx *ctx, UiRect hdr, int i)
 {
     static int slash_w = 0;
     char prefix[QUERY_LEN];
-    int i, x, start = PathStart(g_query);
 
     if (slash_w == 0)
         slash_w = ui_text_width(ctx, "/");
+    memcpy(prefix, g_query, (size_t)i);
+    prefix[i] = '\0';
+    /* hdr.x - 1 = lewa krawedz pola (header jest o 1 px wezszy) */
+    return hdr.x - 1 + TEXT_PAD + ui_text_width(ctx, prefix) + slash_w / 2;
+}
+
+/* Klik w segment headera ucina sciezke do katalogu konczacego sie na
+ * '/' na prawo od kliku (segment nad nazwa = ten katalog); segment za
+ * ostatnim '/' (wpisywany czlon) nic nie robi. */
+static void
+HeaderClick(UiCtx *ctx, UiRect hdr)
+{
+    int i, mx, start = PathStart(g_query);
+
+    if (start < 0 || !ui_hit_test(ctx, hdr))
+        return;
+    ui_mouse_state(ctx, &mx, NULL, NULL);
+    for (i = start; g_query[i] && g_query[i] != ' '; i++) {
+        if (g_query[i] == '/' && SlashX(ctx, hdr, i) >= mx) {
+            g_query[i + 1] = '\0';
+            g_cursor = i + 1;
+            return;
+        }
+    }
+}
+
+static void
+DrawPathHeader(UiCtx *ctx, UiRect hdr)
+{
+    int i, x, start = PathStart(g_query);
+
     ui_draw_border(ctx, hdr, 1, ui_theme_line_fg(ctx));
     if (start < 0)
         return;
     for (i = start; g_query[i] && g_query[i] != ' '; i++) {
         if (g_query[i] != '/')
             continue;
-        memcpy(prefix, g_query, (size_t)i);
-        prefix[i] = '\0';
-        /* hdr.x - 1 = lewa krawedz pola (header jest o 1 px wezszy) */
-        x = hdr.x - 1 + TEXT_PAD + ui_text_width(ctx, prefix) + slash_w / 2;
+        x = SlashX(ctx, hdr, i);
         if (x >= hdr.x + hdr.w - 1)
             break;
         if (x <= hdr.x)
@@ -901,19 +963,21 @@ static int
 DrawQueryBox(UiCtx *ctx, const UiBoxStyle *style, int win_w, int y)
 {
     UiBox *box;
-    UiRect hdr, row;
+    UiRect hdr, row, hdr_r;
 
     box = ui_box_begin(ctx, "query", 0, y, win_w, style);
     hdr = ui_box_next_rect(box, HDR_H);
     row = ui_box_next_rect(box, INPUT_H);
+    /* 1 px wezszy z kazdej strony niz pole; + ROW_GAP i 1 px nizej: dolny
+     * obrys headera nachodzi na gorny obrys pola */
+    hdr_r = (UiRect) { row.x + 1, hdr.y + 1, row.w - 2, hdr.h + ROW_GAP };
 
+    HeaderClick(ctx, hdr_r);
     ui_set_focus(ctx, g_query); /* pole ma fokus zawsze, nawet po kliku obok */
     ui_textbox(ctx, row, g_query, sizeof(g_query), &g_cursor);
     if (strcmp(g_query, g_filtered) != 0)
         Filter();
-    /* 1 px wezszy z kazdej strony niz pole; + ROW_GAP i 1 px nizej: dolny
-     * obrys headera nachodzi na gorny obrys pola */
-    DrawPathHeader(ctx, (UiRect) { row.x + 1, hdr.y + 1, row.w - 2, hdr.h + ROW_GAP });
+    DrawPathHeader(ctx, hdr_r);
 
     ui_box_end(box);
     return y + style->margin_t + ui_box_height(ctx, "query") + style->margin_b;
@@ -998,14 +1062,16 @@ static void
 DrawIconBox(UiCtx *ctx, const UiBoxStyle *style, int x, int w, int y)
 {
     UiBox *box = ui_box_begin(ctx, "icon", x, y, w, style);
-    UiRect r = ui_box_next_rect(box, ICON_SIZE + 4);
-    UiRect icon = { r.x + (r.w - ICON_SIZE) / 2, r.y + 2, ICON_SIZE, ICON_SIZE };
+    UiRect r = ui_box_next_rect(box, ICON_SIZE);
+    UiRect icon = { r.x + (r.w - ICON_SIZE) / 2, r.y, ICON_SIZE, ICON_SIZE };
     int i = CurrentIcon(ctx);
 
     if (i >= 0)
         vicon_draw(ctx, &g_icons[i].v, icon);
     else
-        ui_draw_bitmap(ctx, icon.x, icon.y, terminal_48_width, terminal_48_height,
+        ui_draw_bitmap(ctx, icon.x + (ICON_SIZE - terminal_48_width) / 2,
+                       icon.y + (ICON_SIZE - terminal_48_height) / 2,
+                       terminal_48_width, terminal_48_height,
                        terminal_48_bits, ui_theme_icon_fg(ctx));
     ui_box_end(box);
 }
@@ -1039,8 +1105,10 @@ draw(UiCtx *ctx, int win_w)
         info_style = style;
         info_style.margin_l = COL_GAP - COL_GAP / 2;
         info_style.bg_color = *ui_theme_box_info_bg(ctx);
+        info_style.padding_l = info_style.padding_r = ICON_PAD;
+        info_style.padding_t = info_style.padding_b = ICON_PAD;
         style.margin_r = COL_GAP / 2;
-        info_w = info_style.margin_l + 2 + info_style.padding_l + ICON_SIZE + 8
+        info_w = info_style.margin_l + 2 + info_style.padding_l + ICON_SIZE
                + info_style.padding_r + info_style.margin_r;
         style_ready = 1;
     }
@@ -1067,6 +1135,11 @@ HandleKey(XKeyEvent *kev)
         g_quit = 1;
         return 1;
     case XK_Return: case XK_KP_Enter:
+        /* w trybie sciezki zaznaczony wpis najpierw dopisany do pola, ale
+         * tylko wybrany strzalkami albo pasujacy do wpisanego czlonu -
+         * samo "katalog/" otwiera katalog, nie pierwszy wpis listy */
+        if (g_pathmode && !ctrl && !shift && (g_picked || g_word_end > g_name_start))
+            CompleteFile();
         if (ctrl || shift || g_pathmode)
             Run(g_query);
         else
@@ -1170,6 +1243,12 @@ main(int argc, char **argv)
         else
             snprintf(base, sizeof(base), "%s", raw);
         LoadIcons(base);
+        AddDefaultIcon(base, "@dir", "_dir.svg");
+        AddDefaultIcon(base, "@file", "_file.svg");
+        ui_resource_string(dpy, "7aRun.boxIcon", "7aRun.BoxIcon",
+                           raw, sizeof(raw), "");
+        if (raw[0])
+            AddDefaultIcon(base, "@empty", raw);
     }
 
     /* domyslnie na srodku ekranu w poziomie, w gornej czesci w pionie */

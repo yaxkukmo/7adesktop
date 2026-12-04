@@ -513,3 +513,6 @@
 ! 7arun - katalog bazowy dla wzglednych sciezek ikon w ~/.7a/run.icons
 ! (patrz run.icons.sample); "~/" dozwolone
 !7aRun.iconPath:                  ~/.fvwm/icons/scalable
+! boxIcon: .svg w boxie przy pustym polu (gdy run.icons nie ma @empty);
+! sciezka wzgledna = wzgledem iconPath; brak = terminal_48.xbm
+!7aRun.boxIcon:                   ~/.fvwm/icons/scalable/launcher.svg

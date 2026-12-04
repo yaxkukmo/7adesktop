@@ -51,7 +51,10 @@ keys (`server_url`, `records_cursor`, ...) are ignored.
 Type a command and press Enter. Names come from `$PATH` and
 `~/.7a/center.conf`. Typing `/` or `~/` switches to path mode: the list
 shows the directory contents, Tab or a click copies the selected entry
-into the field (a directory opens right away).
+into the field (a directory opens right away). Enter first copies the
+entry chosen with the arrows (or the one matching a typed name) and
+then runs the field; on a bare `dir/` it opens the directory itself.
+Ctrl/Shift+Enter runs the field as typed.
 
 Opening files: when the whole field is a path (`/...` or `~/...`) to an
 existing entry that is not an executable regular file (a document or a
@@ -68,17 +71,22 @@ keys|icon.svg
 ```
 
 - keys: file extensions without the dot (case-insensitive), or
-  `@empty` (empty field), `@exec` (program or executable file),
-  `@dir`, `@link` (symlink, checked before the others), `@file`
-  (file with no matching extension);
+  `@empty` (empty field; without it: the X resource `7aRun.boxIcon`),
+  `@exec` (program or executable file),
+  `@dir` (without it: `_dir.svg` in `7aRun.iconPath`), `@link`
+  (symlink, checked before the others), `@file`
+  (file with no matching extension; without it: `_file.svg` in
+  `7aRun.iconPath`);
 - relative icon paths are resolved against the X resource
   `7aRun.iconPath` (default `~/.7a/icons`); `/...` and `~/...` are used
   as given;
 - the first matching line wins; no match or an unreadable file falls
   back to the built-in `terminal_48.xbm`.
 
-In path mode the icon follows the selected list entry, otherwise the
-typed path; a plain command always uses `@exec`. Only `.svg` is
+The icon follows the last word of the field: a single word without `/`
+is a program (`@exec`), anything else is a path (relative to the current
+directory, `~/` expanded), e.g. `xterm ~/Documents` shows the directory
+icon. In path mode it follows the selected list entry. Only `.svg` is
 supported (no `.xpm`/`.xbm`).
 
 Example setup with the IRIX-style scalable set:
