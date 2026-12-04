@@ -3,11 +3,25 @@
  * katalogu.
  *
  * Nowa apka (nie port Xt/Xaw). Sledzi zawartosc PRIMARY i CLIPBOARD:
- * co sekunde pyta wlasciciela PRIMARY o UTF-8 przez XConvertSelection
+ * co sekunde pyta wlascicieli obu selekcji o UTF-8 przez XConvertSelection
  * (protokol ICCCM - ten sam wzorzec co utils/7afm.c), dodaje nowe
  * wpisy do listy historii (max HIST_MAX, bez duplikatow). Klikniecie
  * pozycji na liscie: apka staje sie wlascicielem obu selekcji i serwuje
  * zawartosc kazdemu klientowi, ktory zada (SelectionRequest).
+ *
+ * Kazda selekcja ma wlasna property odpowiedzi, zeby sie nie nadpisywaly.
+ * Wpis trafia do historii tylko, gdy tresc selekcji zmienila sie od
+ * ostatniego odpytania (g_last) - inaczej ta sama tresc co sekunde
+ * wedrowalaby na gore i zdejmowala zaznaczenie. Selekcji, ktorej jestesmy
+ * wlascicielem, nie odpytujemy. Serwowana tresc to osobna kopia
+ * (g_served), wiec CLIPBOARD dalej dziala, gdy ktos przejmie tylko PRIMARY.
+ *
+ * Tryb wiersza polecen (dla vi/nvim/tmux, bez xclip/xsel):
+ *   7aclip -put  - stdin do historii dzialajacego 7aclip, ktory od razu
+ *                  przejmuje PRIMARY+CLIPBOARD. Okno 7aclip to wlasciciel
+ *                  selekcji _7ACLIP_MANAGER; tekst zapisywany w jego
+ *                  property _7ACLIP_PUT, odbierany przez PropertyNotify.
+ *   7aclip -get  - CLIPBOARD (gdy nie ma wlasciciela - PRIMARY) na stdout.
  *
  * Mechanizm odpytywania selekcji przez XConvertSelection:
  *   1. apka wywoluje XConvertSelection(dpy, PRIMARY, UTF8_STRING, ..., win)
@@ -38,8 +52,9 @@
 #define HIST_MAX       40
 #define HIST_ITEM_W    2048   /* max dlugosc jednego wpisu historii */
 #define ITEMS_PER_PAGE 10     /* wierszy na strone (paginacja) */
-#define POLL_MS        1000   /* jak czesto pytac o selekcje PRIMARY */
-#define PROP_NAME      "_7ACLIP_PASTE"
+#define POLL_MS        1000   /* jak czesto pytac o selekcje */
+#define GET_TIMEOUT_MS 2000   /* -get: max czekania na wlasciciela */
+#define GET_CHUNK      4096   /* -get: porcja XGetWindowProperty (w 32-bit) */
 
 /* ------------------------------------------------------------------ */
 /* Historia                                                            */
@@ -50,21 +65,25 @@ static int  g_hist_n        = 0;
 static int  g_selected      = -1;  /* zaznaczony wpis (serwowany jako selekcja) */
 static int  g_page          = 0;   /* aktualna strona (paginacja) */
 static int  g_claim_pending = 0;   /* flaga: draw() wykryl klikniecie, main() realizuje XSetSelectionOwner */
+static char g_served[HIST_ITEM_W]; /* tresc serwowana, gdy jestesmy wlascicielem */
+static char g_last[2][HIST_ITEM_W]; /* ostatnio odczytana tresc: [0] PRIMARY, [1] CLIPBOARD */
 
-/* Dodaje wpis na poczatek historii (najnowszy na gorze), usuwa duplikaty. */
-static void
+/* Dodaje wpis na poczatek historii (najnowszy na gorze), usuwa duplikaty.
+ * Zwraca 1, gdy wpis jest teraz w g_hist[0]; 0 dla pustego tekstu. */
+static int
 HistPush(const char *text)
 {
     int i, len;
 
-    if (!text || !text[0]) return;
+    if (!text || !text[0]) return 0;
 
-    /* pomijaj biale znaki */
-    len = (int)strlen(text);
-    while (len > 0 && (text[len-1] == '\n' || text[len-1] == '\r'
-                       || text[len-1] == ' '))
-        len--;
-    if (len <= 0) return;
+    /* Tresc zapisywana bez zmian - koncowe '\n' to dla vi/nvim znak,
+     * ze tekst jest liniowy (yy/V); po obcieciu "+p wklejalby go
+     * w srodek biezacej linii. Pomijane sa tylko same biale znaki.
+     * Przyciecie do rozmiaru wpisu, zeby g_hist[i][len] ponizej nie
+     * wyszedl poza wiersz. */
+    len = (int)strnlen(text, HIST_ITEM_W - 1);
+    if (strspn(text, " \t\r\n") >= (size_t)len) return 0;
 
     /* usun istniejacy duplikat */
     for (i = 0; i < g_hist_n; i++) {
@@ -77,7 +96,7 @@ HistPush(const char *text)
                     (size_t)i * sizeof(g_hist[0]));
             snprintf(g_hist[0], HIST_ITEM_W, "%s", tmp);
             g_selected = -1;
-            return;
+            return 1;
         }
     }
 
@@ -87,38 +106,54 @@ HistPush(const char *text)
             (size_t)(g_hist_n - 1) * sizeof(g_hist[0]));
     snprintf(g_hist[0], HIST_ITEM_W, "%.*s", len, text);
     g_selected = -1;
+    return 1;
 }
 
 /* ------------------------------------------------------------------ */
 /* Atomy X11                                                           */
 /* ------------------------------------------------------------------ */
 
-static Atom a_utf8;        /* UTF8_STRING                     */
-static Atom a_primary;     /* XA_PRIMARY                      */
-static Atom a_clipboard;   /* CLIPBOARD                        */
-static Atom a_prop;        /* _7ACLIP_PASTE (wlasna property) */
-static Atom a_targets;     /* TARGETS                          */
-static Atom a_incr;        /* INCR (do detekcji, nie obslugujemy) */
+static Atom a_utf8;        /* UTF8_STRING                                */
+static Atom a_clipboard;   /* CLIPBOARD                                  */
+static Atom a_prop[2];     /* _7ACLIP_PRIMARY/_7ACLIP_CLIPBOARD: odpowiedzi */
+static Atom a_targets;     /* TARGETS                                    */
+static Atom a_incr;        /* INCR (do detekcji, nie obslugujemy)        */
+static Atom a_manager;     /* _7ACLIP_MANAGER: jej wlasciciel = okno 7aclip */
+static Atom a_put;         /* _7ACLIP_PUT: tekst od `7aclip -put`        */
+static Atom g_sel[2];      /* sledzone selekcje: [0] PRIMARY, [1] CLIPBOARD */
 
 static void
 InitAtoms(Display *dpy)
 {
     a_utf8      = XInternAtom(dpy, "UTF8_STRING", False);
-    a_primary   = XA_PRIMARY;
     a_clipboard = XInternAtom(dpy, "CLIPBOARD", False);
-    a_prop      = XInternAtom(dpy, PROP_NAME, False);
+    a_prop[0]   = XInternAtom(dpy, "_7ACLIP_PRIMARY", False);
+    a_prop[1]   = XInternAtom(dpy, "_7ACLIP_CLIPBOARD", False);
     a_targets   = XInternAtom(dpy, "TARGETS", False);
     a_incr      = XInternAtom(dpy, "INCR", False);
+    a_manager   = XInternAtom(dpy, "_7ACLIP_MANAGER", False);
+    a_put       = XInternAtom(dpy, "_7ACLIP_PUT", False);
+    g_sel[0]    = XA_PRIMARY;
+    g_sel[1]    = a_clipboard;
 }
 
 /* ------------------------------------------------------------------ */
-/* Odpytywanie PRIMARY o zawartosc (krok 1: wyslij zadanie)           */
+/* Odpytywanie selekcji o zawartosc (krok 1: wyslij zadanie)          */
 /* ------------------------------------------------------------------ */
 
+/* Selekcji, ktora nalezy do nas (albo do nikogo), nie odpytujemy. */
 static void
-RequestPrimary(Display *dpy, Window win)
+RequestSelections(Display *dpy, Window win)
 {
-    XConvertSelection(dpy, a_primary, a_utf8, a_prop, win, CurrentTime);
+    int i;
+    Window owner;
+
+    for (i = 0; i < 2; i++) {
+        owner = XGetSelectionOwner(dpy, g_sel[i]);
+        if (owner != None && owner != win)
+            XConvertSelection(dpy, g_sel[i], a_utf8, a_prop[i], win,
+                              CurrentTime);
+    }
 }
 
 /* Obsługa SelectionNotify (krok 2: odbierz wynik zapytania). */
@@ -126,33 +161,28 @@ static void
 HandleSelectionNotify(Display *dpy, Window win, XSelectionEvent *ev)
 {
     Atom actual_type;
-    int actual_fmt;
+    int actual_fmt, i;
     unsigned long nitems, bytes_left;
     unsigned char *data = NULL;
 
-    if (ev->property == None) return;      /* wlasciciel odrzucil */
-    if (ev->selection != a_primary) return; /* nie to co pytalismy */
+    for (i = 0; i < 2; i++)
+        if (ev->selection == g_sel[i]) break;
+    if (i == 2) return;                     /* nie to co pytalismy */
+    if (ev->property != a_prop[i]) return;  /* None = wlasciciel odrzucil */
 
     if (XGetWindowProperty(dpy, win, ev->property, 0, (HIST_ITEM_W / 4),
-                           False, AnyPropertyType,
+                           True, AnyPropertyType,
                            &actual_type, &actual_fmt,
-                           &nitems, &bytes_left, &data) != Success) {
-        XDeleteProperty(dpy, win, ev->property);
+                           &nitems, &bytes_left, &data) != Success)
         return;
-    }
 
-    if (actual_type == a_incr) {
-        /* INCR - zbyt duze, pomijamy (jak dokumentacja: rzadki przypadek) */
-        if (data) XFree(data);
-        XDeleteProperty(dpy, win, ev->property);
-        return;
-    }
-
-    if (data && nitems > 0)
+    /* INCR - zbyt duze, pomijamy (rzadki przypadek dla schowka) */
+    if (actual_type != a_incr && actual_fmt == 8 && data && nitems > 0
+        && strncmp(g_last[i], (char *)data, HIST_ITEM_W - 1) != 0) {
+        snprintf(g_last[i], HIST_ITEM_W, "%s", (char *)data);
         HistPush((char *)data);
-
+    }
     if (data) XFree(data);
-    XDeleteProperty(dpy, win, ev->property);
 }
 
 /* ------------------------------------------------------------------ */
@@ -163,8 +193,8 @@ static void
 HandleSelectionRequest(Display *dpy, XSelectionRequestEvent *req)
 {
     XSelectionEvent reply;
-    const char *content = (g_selected >= 0 && g_selected < g_hist_n)
-                          ? g_hist[g_selected] : NULL;
+    /* Stare klienty podaja property None - ICCCM: uzyj wtedy targetu. */
+    Atom prop = req->property != None ? req->property : req->target;
 
     reply.type      = SelectionNotify;
     reply.display   = req->display;
@@ -174,24 +204,21 @@ HandleSelectionRequest(Display *dpy, XSelectionRequestEvent *req)
     reply.property  = None;
     reply.time      = req->time;
 
-    if (!content) {
-        XSendEvent(dpy, req->requestor, False, 0, (XEvent *)&reply);
-        return;
-    }
-
-    if (req->target == a_targets) {
-        /* odpowiedz lista obslogiwanych formatow */
-        Atom supported[2] = { a_utf8, XA_STRING };
-        XChangeProperty(dpy, req->requestor, req->property,
-                        XA_ATOM, 32, PropModeReplace,
-                        (unsigned char *)supported, 2);
-        reply.property = req->property;
-    } else if (req->target == a_utf8 || req->target == XA_STRING) {
-        XChangeProperty(dpy, req->requestor, req->property,
-                        req->target, 8, PropModeReplace,
-                        (unsigned char *)content,
-                        (int)strlen(content));
-        reply.property = req->property;
+    if (g_served[0] && (req->selection == g_sel[0]
+                        || req->selection == g_sel[1])) {
+        if (req->target == a_targets) {
+            Atom supported[3] = { a_targets, a_utf8, XA_STRING };
+            XChangeProperty(dpy, req->requestor, prop,
+                            XA_ATOM, 32, PropModeReplace,
+                            (unsigned char *)supported, 3);
+            reply.property = prop;
+        } else if (req->target == a_utf8 || req->target == XA_STRING) {
+            XChangeProperty(dpy, req->requestor, prop,
+                            req->target, 8, PropModeReplace,
+                            (unsigned char *)g_served,
+                            (int)strlen(g_served));
+            reply.property = prop;
+        }
     }
 
     XSendEvent(dpy, req->requestor, False, 0, (XEvent *)&reply);
@@ -201,11 +228,38 @@ HandleSelectionRequest(Display *dpy, XSelectionRequestEvent *req)
 /* Przejecie obu selekcji                                              */
 /* ------------------------------------------------------------------ */
 
+/* Serwuje zaznaczony wpis. g_last = ta sama tresc, zeby po utracie
+ * selekcji ponowne zaznaczenie poprzedniego tekstu zostalo zauwazone. */
 static void
 ClaimSelections(Display *dpy, Window win)
 {
-    XSetSelectionOwner(dpy, a_primary,   win, CurrentTime);
-    XSetSelectionOwner(dpy, a_clipboard, win, CurrentTime);
+    if (g_selected < 0 || g_selected >= g_hist_n) return;
+    snprintf(g_served, sizeof(g_served), "%s", g_hist[g_selected]);
+    snprintf(g_last[0], HIST_ITEM_W, "%s", g_served);
+    snprintf(g_last[1], HIST_ITEM_W, "%s", g_served);
+    XSetSelectionOwner(dpy, g_sel[0], win, CurrentTime);
+    XSetSelectionOwner(dpy, g_sel[1], win, CurrentTime);
+}
+
+/* Tekst od `7aclip -put` (property _7ACLIP_PUT na naszym oknie). */
+static void
+HandlePut(Display *dpy, Window win)
+{
+    Atom actual_type;
+    int actual_fmt;
+    unsigned long nitems, bytes_left;
+    unsigned char *data = NULL;
+
+    if (XGetWindowProperty(dpy, win, a_put, 0, (HIST_ITEM_W / 4), True,
+                           AnyPropertyType, &actual_type, &actual_fmt,
+                           &nitems, &bytes_left, &data) != Success)
+        return;
+    if (actual_fmt == 8 && data && nitems > 0 && HistPush((char *)data)) {
+        g_selected = 0;
+        g_page     = 0;
+        ClaimSelections(dpy, win);
+    }
+    if (data) XFree(data);
 }
 
 /* ------------------------------------------------------------------ */
@@ -247,14 +301,19 @@ draw(UiCtx *ctx, int win_w, int win_h)
     {
         UiRect hdr = { style.margin_l, y, win_w - 2 * style.margin_l, ROW_H };
         UiRect prev_r, center_r, next_r;
+        int prev_clicked, next_clicked;
         char page_label[64]; /* "History (%d-%d of %d)" - 32 bylo za ciasne na worst-case z trzema int */
 
         snprintf(page_label, sizeof(page_label), "History (%d-%d of %d)",
                  g_hist_n > 0 ? page_start + 1 : 0, page_end, g_hist_n);
         ui_rect_split3(hdr, ROW_H, ROW_H, 4, &prev_r, &center_r, &next_r);
-        if (ui_button(ctx, prev_r, "<") && g_page > 0) g_page--;
+        prev_clicked = ui_button(ctx, prev_r, "");
+        next_clicked = ui_button(ctx, next_r, "");
+        ui_draw_arrow(ctx, prev_r, UI_ARROW_LEFT);
+        ui_draw_arrow(ctx, next_r, UI_ARROW_RIGHT);
+        if (prev_clicked && g_page > 0) g_page--;
+        if (next_clicked && g_page < n_pages - 1) g_page++;
         ui_label_centered(ctx, center_r, page_label);
-        if (ui_button(ctx, next_r, ">") && g_page < n_pages - 1) g_page++;
         y += ROW_H + 4;
     }
 
@@ -330,6 +389,119 @@ now_ms(void)
 static Display *g_dpy;
 static Window   g_win;
 
+/* ------------------------------------------------------------------ */
+/* Tryb wiersza polecen: -put / -get                                   */
+/* ------------------------------------------------------------------ */
+
+/* `7aclip -put`: stdin do property _7ACLIP_PUT okna dzialajacego 7aclip. */
+static int
+CliPut(Display *dpy)
+{
+    static char buf[HIST_ITEM_W];
+    size_t n = 0, r;
+    Window owner;
+
+    while (n < sizeof(buf) - 1
+           && (r = fread(buf + n, 1, sizeof(buf) - 1 - n, stdin)) > 0)
+        n += r;
+    if (n == sizeof(buf) - 1 && getchar() != EOF)
+        fprintf(stderr, "7aclip: input truncated to %d bytes\n",
+                HIST_ITEM_W - 1);
+
+    owner = XGetSelectionOwner(dpy, a_manager);
+    if (owner == None) {
+        fprintf(stderr, "7aclip: 7aclip is not running\n");
+        return 1;
+    }
+    XChangeProperty(dpy, owner, a_put, a_utf8, 8, PropModeReplace,
+                    (unsigned char *)buf, (int)n);
+    XSync(dpy, False);
+    return 0;
+}
+
+/* Czeka na SelectionNotify najwyzej GET_TIMEOUT_MS. */
+static int
+WaitSelectionNotify(Display *dpy, XEvent *ev)
+{
+    long deadline = now_ms() + GET_TIMEOUT_MS, left;
+    int xfd = ConnectionNumber(dpy);
+    fd_set fds;
+    struct timeval tv;
+
+    for (;;) {
+        while (XPending(dpy)) {
+            XNextEvent(dpy, ev);
+            if (ev->type == SelectionNotify)
+                return 1;
+        }
+        left = deadline - now_ms();
+        if (left <= 0)
+            return 0;
+        FD_ZERO(&fds);
+        FD_SET(xfd, &fds);
+        tv.tv_sec  = left / 1000;
+        tv.tv_usec = (left % 1000) * 1000;
+        select(xfd + 1, &fds, NULL, NULL, &tv);
+    }
+}
+
+/* Wypisuje property na stdout porcjami GET_CHUNK (dowolna dlugosc). */
+static int
+DumpProperty(Display *dpy, Window win, Atom prop)
+{
+    Atom actual_type;
+    int actual_fmt;
+    unsigned long nitems, bytes_left;
+    unsigned char *data;
+    long offset = 0;
+
+    do {
+        data = NULL;
+        if (XGetWindowProperty(dpy, win, prop, offset, GET_CHUNK, False,
+                               AnyPropertyType, &actual_type, &actual_fmt,
+                               &nitems, &bytes_left, &data) != Success)
+            return 1;
+        if (actual_type == a_incr || actual_fmt != 8) {
+            if (data) XFree(data);
+            fprintf(stderr, "7aclip: unsupported selection format\n");
+            return 1;
+        }
+        if (data && nitems > 0)
+            fwrite(data, 1, nitems, stdout);
+        offset += (long)(nitems / 4);
+        if (data) XFree(data);
+    } while (bytes_left > 0);
+    return 0;
+}
+
+/* `7aclip -get`: CLIPBOARD (albo PRIMARY, gdy CLIPBOARD nie ma
+ * wlasciciela) na stdout; z `-primary` zawsze PRIMARY (zaznaczenie
+ * mysza). */
+static int
+CliGet(Display *dpy, int primary)
+{
+    Atom sel = g_sel[primary ? 0 : 1];
+    Window win;
+    XEvent ev;
+    int ret = 1;
+
+    if (XGetSelectionOwner(dpy, sel) == None)
+        sel = g_sel[0];
+    if (XGetSelectionOwner(dpy, sel) == None)
+        return 1;
+
+    win = XCreateSimpleWindow(dpy, DefaultRootWindow(dpy), 0, 0, 1, 1, 0,
+                              0, 0);
+    XConvertSelection(dpy, sel, a_utf8, a_prop[0], win, CurrentTime);
+    XFlush(dpy);
+    if (!WaitSelectionNotify(dpy, &ev))
+        fprintf(stderr, "7aclip: selection owner did not respond\n");
+    else if (ev.xselection.property != None)
+        ret = DumpProperty(dpy, win, ev.xselection.property);
+    XDestroyWindow(dpy, win);
+    return ret;
+}
+
 int
 main(int argc, char **argv)
 {
@@ -342,7 +514,7 @@ main(int argc, char **argv)
     int win_x = 200, win_y = 200;
     int geom_x = 0, geom_y = 0, geom_mask = 0;
     unsigned int geom_w = 0, geom_h = 0;
-    int i, running, redraw;
+    int i, running, redraw, cli = 0, primary = 0;
     long next_poll;
     char app_name[64] = "7aClip";
     char app_title[64] = "";
@@ -360,6 +532,12 @@ main(int argc, char **argv)
         } else if (strcmp(argv[i], "-title") == 0 && i + 1 < argc) {
             snprintf(app_title, sizeof(app_title), "%s", argv[i + 1]);
             i++;
+        } else if (strcmp(argv[i], "-put") == 0) {
+            cli = 'p';
+        } else if (strcmp(argv[i], "-get") == 0) {
+            cli = 'g';
+        } else if (strcmp(argv[i], "-primary") == 0) {
+            primary = 1;
         }
     }
 
@@ -403,6 +581,13 @@ main(int argc, char **argv)
 
     InitAtoms(g_dpy);
 
+    if (cli) {
+        int ret = cli == 'p' ? CliPut(g_dpy) : CliGet(g_dpy, primary);
+
+        XCloseDisplay(g_dpy);
+        return ret;
+    }
+
     if (geom_mask & WidthValue)  win_w = (int)geom_w;
     if (geom_mask & HeightValue) win_h = (int)geom_h;
     if (geom_mask & XValue)
@@ -417,7 +602,10 @@ main(int argc, char **argv)
                                  WhitePixel(g_dpy, screen));
     XSelectInput(g_dpy, g_win,
                  ExposureMask | ButtonPressMask | ButtonReleaseMask |
-                 PointerMotionMask | StructureNotifyMask | KeyPressMask);
+                 PointerMotionMask | StructureNotifyMask | KeyPressMask |
+                 PropertyChangeMask);
+    /* Po tej selekcji `7aclip -put` znajduje nasze okno. */
+    XSetSelectionOwner(g_dpy, a_manager, g_win, CurrentTime);
     XStoreName(g_dpy, g_win, app_title[0] ? app_title : app_name);
     XSetIconName(g_dpy, g_win, app_title[0] ? app_title : app_name);
     {
@@ -473,7 +661,7 @@ main(int argc, char **argv)
             ms_left  = next_poll - now;
 
             if (ms_left <= 0) {
-                RequestPrimary(g_dpy, g_win);
+                RequestSelections(g_dpy, g_win);
                 next_poll = now + POLL_MS;
                 ms_left   = POLL_MS;
             }
@@ -492,6 +680,16 @@ main(int argc, char **argv)
             if (ev.type == SelectionNotify) {
                 HandleSelectionNotify(g_dpy, g_win, &ev.xselection);
                 redraw = 1;
+                continue;
+            }
+
+            /* Tekst od `7aclip -put` */
+            if (ev.type == PropertyNotify) {
+                if (ev.xproperty.atom == a_put
+                    && ev.xproperty.state == PropertyNewValue) {
+                    HandlePut(g_dpy, g_win);
+                    redraw = 1;
+                }
                 continue;
             }
 
@@ -549,23 +747,19 @@ main(int argc, char **argv)
             }
         }
 
-        /* Obsluga klikniecia - wykryta przez ui_hit_test w draw().
-         * draw() ustawia g_selected i potrzebuje dpy+win do ClaimSelections.
-         * Rozwiazanie: draw() nie wywoluje X bezposrednio - zamiast tego
-         * zostawia to glownej petli przez flage g_claim_pending. */
-        if (g_claim_pending) {
-            ClaimSelections(g_dpy, g_win);
-            g_claim_pending = 0;
-        }
-
         if (redraw) {
-            int old_selected = g_selected;
             ui_begin_frame(ctx);
             draw(ctx, win_w, win_h);
             ui_end_frame(ctx);
-            if (g_selected != old_selected)
-                g_claim_pending = 1;
             redraw = 0;
+        }
+
+        /* Klikniecie wykryte w draw() (ui_hit_test); selekcje przejmujemy
+         * od razu po klatce, zanim kolejne odpytanie PRIMARY zapyta
+         * poprzedniego wlasciciela i zdejmie zaznaczenie. */
+        if (g_claim_pending) {
+            ClaimSelections(g_dpy, g_win);
+            g_claim_pending = 0;
         }
     }
 
