@@ -1362,6 +1362,7 @@ draw(UiCtx *ctx, int win_w)
     static int ready = 0;
     int y, i;
 
+    ui_set_busy(ctx, g_job != JOB_NONE);
     if (!ready) {
         style = (UiBoxStyle) { 0 };
         style.margin_l = style.margin_r = ui_window_margin(ctx);

@@ -805,7 +805,9 @@ main(int argc, char **argv)
     draw(ctx, win_w, win_h);
     ui_end_frame(ctx);
 
+    ui_set_busy(ctx, 1);  /* zegarek na czas blokujacego curla */
     UpdateWeather();
+    ui_set_busy(ctx, 0);
 
     running = 1;
     redraw = 1;  /* pokaz swieze dane od razu, bez czekania na kolejne zdarzenie */
@@ -855,7 +857,9 @@ main(int argc, char **argv)
         long remaining = next_refresh_ms - now_ms();
 
         if (remaining <= 0) {
+            ui_set_busy(ctx, 1);
             UpdateWeather();
+            ui_set_busy(ctx, 0);
             next_refresh_ms = now_ms() + REFRESH_INTERVAL_MS;
             redraw = 1;
             continue;

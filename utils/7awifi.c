@@ -1054,6 +1054,7 @@ draw(UiCtx *ctx, int win_w)
 static void
 frame(UiCtx *ctx, int win_w)
 {
+    ui_set_busy(ctx, g_job_pid > 0);
     ui_begin_frame(ctx);
     draw(ctx, win_w);
     ui_end_frame(ctx);

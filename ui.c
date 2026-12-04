@@ -97,8 +97,10 @@ struct UiCtx {
 
     void *focused;     /* wskaznik buf aktywnego ui_textbox, NULL = brak fokusu */
     Cursor text_cursor;  /* I-beam nad ui_textbox; XFreeCursor w ui_destroy */
+    Cursor busy_cursor;  /* zegarek przy ui_set_busy; XFreeCursor w ui_destroy */
     int want_text_cursor; /* ustawiane w klatce przez textbox_impl */
-    int text_cursor_on;   /* co jest teraz zdefiniowane na oknie */
+    int busy;             /* patrz ui_set_busy */
+    Cursor cursor_shown;  /* co jest teraz zdefiniowane na oknie (None = rodzica) */
     KeySym key_sym;
     char key_utf8[16];
     int key_utf8_len;
@@ -554,6 +556,7 @@ UiCtx *ui_init(Display *dpy, Window win, GC gc, const char *fontname, int w, int
 
     ui_resize(ctx, w, h);
     ctx->text_cursor = XCreateFontCursor(dpy, XC_xterm);
+    ctx->busy_cursor = XCreateFontCursor(dpy, XC_watch);
 
     return ctx;
 }
@@ -567,6 +570,7 @@ void ui_destroy(UiCtx *ctx) {
     if (ctx->backbuf) XFreePixmap(ctx->dpy, ctx->backbuf);
     if (ctx->icon_bm) XFreePixmap(ctx->dpy, ctx->icon_bm);
     if (ctx->text_cursor) XFreeCursor(ctx->dpy, ctx->text_cursor);
+    if (ctx->busy_cursor) XFreeCursor(ctx->dpy, ctx->busy_cursor);
     if (ctx->xic) XDestroyIC(ctx->xic);
     if (ctx->xim) XCloseIM(ctx->xim);
     free(ctx);
@@ -677,13 +681,26 @@ void ui_set_window_frame(UiCtx *ctx, int on) {
     ctx->no_window_frame = !on;
 }
 
+/* XDefineCursor tylko przy zmianie; None = kursor dziedziczony po rodzicu */
+static void apply_cursor(UiCtx *ctx) {
+    Cursor c = ctx->busy ? ctx->busy_cursor
+             : ctx->want_text_cursor ? ctx->text_cursor : None;
+
+    if (c != ctx->cursor_shown) {
+        XDefineCursor(ctx->dpy, ctx->win, c);
+        ctx->cursor_shown = c;
+    }
+}
+
+void ui_set_busy(UiCtx *ctx, int on) {
+    ctx->busy = on != 0;
+    apply_cursor(ctx);
+    XFlush(ctx->dpy); /* widoczne od razu, takze przed blokujaca praca */
+}
+
 void ui_end_frame(UiCtx *ctx) {
     draw_window_frame(ctx);
-    /* XDefineCursor tylko przy zmianie; None = kursor dziedziczony po rodzicu */
-    if (ctx->want_text_cursor != ctx->text_cursor_on) {
-        XDefineCursor(ctx->dpy, ctx->win, ctx->want_text_cursor ? ctx->text_cursor : None);
-        ctx->text_cursor_on = ctx->want_text_cursor;
-    }
+    apply_cursor(ctx);
     XCopyArea(ctx->dpy, ctx->backbuf, ctx->win, ctx->gc, 0, 0, ctx->buf_w, ctx->buf_h, 0, 0);
     XFlush(ctx->dpy);
     ctx->mouse_clicked = 0;

@@ -306,6 +306,12 @@ int    ui_textbox_key(UiCtx *ctx, const char *buf, KeySym sym);
  * kazdego pola; ui_has_focus mowi, czy pole buf go teraz ma (apka wie
  * wtedy, ze klawisz nalezy do pola, a nie do jej skrotow). */
 void   ui_set_focus(UiCtx *ctx, char *buf);
+
+/* on != 0: kursor zegarka (XC_watch) nad calym oknem, ma pierwszenstwo
+ * nad I-beamem pola; on == 0 przywraca zwykly. Dziala od razu (XFlush),
+ * wiec mozna go wlaczyc przed blokujaca praca bez czekania na klatke.
+ * Apka z procesem w tle wlacza przy fork i wylacza po zamknieciu potoku. */
+void   ui_set_busy(UiCtx *ctx, int on);
 int    ui_has_focus(UiCtx *ctx, const char *buf);
 
 /* true jesli w tej klatce doszlo do klikniecia WEWNATRZ r - do budowania
