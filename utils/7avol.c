@@ -656,15 +656,16 @@ WinHeight(int rows)
 }
 
 /* wysokosc stala (liczba wierszy), szerokosc dowolna - suwaki skaluja
- * sie z win_w */
+ * sie z win_w; us = USPosition/USSize z -geometry (inaczej WM moze
+ * zignorowac pozycje podana przez uzytkownika) */
 static void
-SetHeightHints(Display *dpy, Window win, int h)
+SetHeightHints(Display *dpy, Window win, int h, long us)
 {
     XSizeHints *sh = XAllocSizeHints();
 
     if (!sh)
         return;
-    sh->flags      = PMinSize | PMaxSize;
+    sh->flags      = PMinSize | PMaxSize | us;
     sh->min_width  = 120;
     sh->min_height = h;
     sh->max_width  = 32000;
@@ -733,6 +734,7 @@ main(int argc, char **argv)
     int win_x = 100, win_y = 100;
     int geom_x = 0, geom_y = 0, geom_mask = 0;
     unsigned int geom_w = 0, geom_h = 0;
+    long us_hints = 0;
     int screen, running, redraw, i;
     long next_poll_ms;
     char app_name[64] = "7aVol";
@@ -788,6 +790,8 @@ main(int argc, char **argv)
         win_x = (geom_mask & XNegative) ? DisplayWidth(dpy, screen) - win_w + geom_x : geom_x;
     if (geom_mask & YValue)
         win_y = (geom_mask & YNegative) ? DisplayHeight(dpy, screen) - win_h + geom_y : geom_y;
+    if (geom_mask & (XValue | YValue)) us_hints |= USPosition;
+    if (geom_mask & WidthValue) us_hints |= USSize;
 
     win = XCreateSimpleWindow(dpy, root, win_x, win_y, (unsigned)win_w, (unsigned)win_h, 0,
                               BlackPixel(dpy, screen), WhitePixel(dpy, screen));
@@ -803,7 +807,7 @@ main(int argc, char **argv)
         XSetClassHint(dpy, win, ch);
         XFree(ch);
     }
-    SetHeightHints(dpy, win, win_h);
+    SetHeightHints(dpy, win, win_h, us_hints);
     wm_del = XInternAtom(dpy, "WM_DELETE_WINDOW", False);
     XSetWMProtocols(dpy, win, &wm_del, 1);
 
@@ -904,7 +908,7 @@ main(int argc, char **argv)
          * ui_resize dopiero w ConfigureNotify */
         if (WinHeight(NumRows()) != want_h) {
             want_h = WinHeight(NumRows());
-            SetHeightHints(dpy, win, want_h);
+            SetHeightHints(dpy, win, want_h, us_hints);
             XResizeWindow(dpy, win, (unsigned)win_w, (unsigned)want_h);
             redraw = 1;
         }
