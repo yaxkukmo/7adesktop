@@ -95,7 +95,7 @@ static int   g_job_fd  = -1;
 static char  g_job_cur[LINE_LEN];
 static char  g_job_last[LINE_LEN];
 
-static char g_status[LINE_LEN] = "Ready";
+static char g_status[PATH_LEN + 64] = "Ready";   /* miesci g_file + opis */
 
 /* ikona boxu .svg z zasobu boxIcon; wlasciciel: main (vicon_free przed
  * ui_destroy) */
@@ -147,7 +147,9 @@ next_auto_name(void)
     int n;
 
     for (n = 1; n <= MAX_NUM; n++) {
-        snprintf(name, sizeof(name), "%s%d.%s", g_prefix, n, g_fmt_ext[g_fmt]);
+        if (snprintf(name, sizeof(name), "%s%d.%s", g_prefix, n,
+                     g_fmt_ext[g_fmt]) >= (int) sizeof(name))
+            break;   /* prefiks za dlugi - zostaw obcieta nazwe */
         expand_home(name, path, sizeof(path));
         if (!file_exists(path))
             break;

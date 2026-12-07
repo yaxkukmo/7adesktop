@@ -126,7 +126,7 @@ static int g_focus = L_BITMAP;   /* lista sterowana klawiatura */
 static int g_rows = DEFAULT_ROWS;
 
 static const char *g_tab_labels[TAB_COUNT] = { "Bitmap", "Solid" };
-static char g_status[256];
+static char g_status[512 + 64];   /* miesci g_save_path + opis */
 static char g_save_path[512];
 
 /* Podglad bitmapy: pixmapa o rozmiarze prostokata podgladu, wlasnosc
