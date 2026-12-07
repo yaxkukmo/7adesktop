@@ -51,7 +51,8 @@
  * (dlugie SSID sie nie miescily). Klikniecie paska (lewy przycisk, patrz
  * main) otwiera 7amessage z wynikiem komendy z zasobu
  * 7aSensors.wifiInfoCommand (domyslnie 'ifconfig "$1"' na OpenBSD, 'iw dev
- * "$1" link; ip addr show "$1"' na Linuksie) - tam jest SSID i reszta
+ * "$1" link; ip addr show "$1"' na Linuksie, bez iw w systemie
+ * /proc/net/wireless zamiast iw) - tam jest SSID i reszta
  * szczegolow (ShowWifiInfo). Dzieki temu apka nie odpytuje juz o SSID co
  * odswiezenie (na Linuksie odpadly iwgetid/wpa_cli przez popen).
  *
@@ -1105,7 +1106,8 @@ main(int argc, char **argv)
 #ifdef __linux__
     ui_resource_string(dpy, "7aSensors.wifiInfoCommand", "7aSensors.WifiInfoCommand",
                   g_wifi_info_cmd, sizeof(g_wifi_info_cmd),
-                  "iw dev \"$1\" link; ip addr show \"$1\"");
+                  "if command -v iw >/dev/null; then iw dev \"$1\" link; "
+                  "else cat /proc/net/wireless; fi; ip addr show \"$1\"");
 #else
     ui_resource_string(dpy, "7aSensors.wifiInfoCommand", "7aSensors.WifiInfoCommand",
                   g_wifi_info_cmd, sizeof(g_wifi_info_cmd), "ifconfig \"$1\"");

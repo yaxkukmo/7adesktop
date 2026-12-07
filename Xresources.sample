@@ -187,8 +187,8 @@
 ! Nazwa interfejsu jest dostepna jako "$1" (nie wklejaj jej recznie).
 ! OpenBSD (domyslnie):
 !7aSensors.wifiInfoCommand:       ifconfig "$1"
-! Linux (domyslnie; iw pokazuje SSID i sygnal, ip - adresy):
-!7aSensors.wifiInfoCommand:       iw dev "$1" link; ip addr show "$1"
+! Linux (domyslnie; iw pokazuje SSID i sygnal, bez iw - /proc/net/wireless; ip - adresy):
+!7aSensors.wifiInfoCommand:       if command -v iw >/dev/null; then iw dev "$1" link; else cat /proc/net/wireless; fi; ip addr show "$1"
 
 ! -----------------------------------------------------------------------
 ! 7acenter (per-apka, w odroznieniu od globalnych wpisow wyzej)
