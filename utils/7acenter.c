@@ -2212,7 +2212,8 @@ UpdateIconSlider(UiCtx *ctx, UiRect r)
     g_slider.r = r;
 }
 
-/* Obudowa (wklesla, jak pole w szczelinie) i bieznik: zeberka rozlozone
+/* Obudowa jak ui_button (wypukla, wklesla w trakcie przeciagania, tlo
+ * accent pod kursorem, obrys wg borderStyle) i bieznik: zeberka rozlozone
  * rowno na obwodzie walca, rzutowane na pion (y = sin kata), wiec przy
  * gornej i dolnej krawedzi gestnieja. Grubosc kreski ~ cos kata: 1 px przy
  * krawedziach, WHEEL_RIDGE_MAX px na srodku - jak walec widziany od strony
@@ -2226,9 +2227,16 @@ DrawIconSlider(UiCtx *ctx, UiRect r)
     double phase = fmod((g_icon_size - ICON_MIN) / ICON_STEP * step / 3.0, step);
     double half = (r.h - 2 * WHEEL_INSET) / 2.0;
     int cy = r.y + r.h / 2;
-    int k;
+    int mx, my, k;
+    int hover, sunken = g_slider.active;
+    const XColor *fill;
 
-    ui_fill_rect(ctx, r, ui_theme_button_bg(ctx));
+    ui_mouse_state(ctx, &mx, &my, NULL);
+    hover = sunken || (mx >= r.x && mx < r.x + r.w && my >= r.y && my < r.y + r.h);
+    fill = hover ? ui_theme_accent(ctx) : ui_theme_button_bg(ctx);
+    ui_fill_round_rect(ctx, r, fill);
+    ui_draw_bevel(ctx, r, 1, ui_theme_line_fg(ctx), sunken);
+    ui_draw_inner_bevel(ctx, r, 1, ui_theme_line_fg(ctx), fill, sunken);
     for (k = -WHEEL_RIDGES / 2 - 1; k <= WHEEL_RIDGES / 2 + 1; k++) {
         double a = k * step + phase;
         int th, y;
@@ -2240,7 +2248,6 @@ DrawIconSlider(UiCtx *ctx, UiRect r)
         ui_fill_rect(ctx, (UiRect){ r.x + WHEEL_INSET, y, r.w - 2 * WHEEL_INSET, th },
                      ui_theme_fg(ctx));
     }
-    ui_draw_bevel(ctx, r, 1, ui_theme_line_fg(ctx), 1);
 }
 
 /* Przycisk Home nad kolkiem: domek (dach + sciany z drzwiami, kolor fg).
