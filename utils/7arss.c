@@ -537,7 +537,7 @@ PostTitle(const char *link, const char *desc, char *out, size_t outsz)
 {
     const char *at = strstr(link, "/@");
     const char *p = desc;
-    size_t n;
+    size_t n, len;
     int chars = 0;
 
     out[0] = '\0';
@@ -552,8 +552,13 @@ PostTitle(const char *link, const char *desc, char *out, size_t outsz)
         chars++;
     }
     n = strlen(out);
-    snprintf(out + n, outsz - n, "%.*s%s", (int) (p - desc), desc,
-             *p ? "..." : "");
+    len = (size_t) (p - desc);
+    if (len > outsz - n - 1)
+        len = outsz - n - 1;
+    memcpy(out + n, desc, len);            /* memcpy: gcc -Wrestrict mylil */
+    out[n + len] = '\0';                   /* snprintf z desc i out w jednym Source */
+    if (*p)
+        snprintf(out + n + len, outsz - n - len, "...");
     if (desc[0] == '\0' && n >= 2)
         out[n - 2] = '\0';                 /* sam "@autor", bez ": " */
 }

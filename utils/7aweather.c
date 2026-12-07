@@ -330,7 +330,7 @@ FormatDayTime(const char *iso, char *out, size_t outsize)
     }
     if (strlen(iso) >= 16)
         hm = iso + 11;
-    snprintf(out, outsize, "%s %s", daynum, hm);
+    snprintf(out, outsize, "%s %.5s", daynum, hm);   /* HH:MM */
 }
 
 /* -------------------------------------------------------------------- */

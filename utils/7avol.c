@@ -142,11 +142,13 @@ clamp(int v, int lo, int hi)
     return v < lo ? lo : (v > hi ? hi : v);
 }
 
+#ifdef __OpenBSD__   /* uzywane tylko przez backend sndioctl */
 static int
 pct(double frac)
 {
     return clamp((int)(frac * 100.0 + 0.5), 0, 100);
 }
+#endif
 
 static int
 in_rect(UiRect r, int x, int y)
