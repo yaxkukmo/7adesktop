@@ -188,7 +188,7 @@ static char g_job_file[PATH_LEN];    /* plik skanu albo wejscie konwersji */
 static double g_progress = -1.0;     /* < 0 = brak postepu do pokazania */
 static char g_log[LOG_ROWS][LOG_LEN];
 static int g_log_head = 0, g_log_count = 0;
-static char g_status[LINE_LEN] = "Ready";
+static char g_status[PATH_LEN + 64] = "Ready";   /* miesci sciezke albo g_last_line + opis */
 
 /* -------------------------------------------------------------------- */
 /* Narzedzia                                                            */

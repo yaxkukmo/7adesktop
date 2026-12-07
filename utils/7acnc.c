@@ -632,7 +632,7 @@ static void path_exec(Path *p)
             return;
         }
         if (g_src.too_long[ln - 1]) { ln++; continue; }
-        Ctl c;
+        Ctl c = { CTL_NONE, 0, 0 };   /* parse_line ustawia kind; gcc tego nie widzi */
         snprintf(buf, sizeof buf, "%s", src_line(&g_src, ln));
         if (src_label(buf) >= 0) buf[0] = '\0';   /* sama etykieta O.. */
         parse_line(p, &m, buf, ln, &c);
