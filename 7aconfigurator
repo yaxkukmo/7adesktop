@@ -1,0 +1,220 @@
+#!/bin/sh
+# 7aconfigurator - sprawdza, czy srodowisko jest gotowe dla apek 7a*.
+#
+# Tylko raport (OK/WARN/FAIL na stdout); z -f dodatkowo tworzy ~/.7a i
+# kopiuje brakujace pliki *.sample z repo. Nie zaklada baz SQLite - robia
+# to same apki przy pierwszym otwarciu (jeden schemat w jednym miejscu)
+# i nigdy nie zmienia niczego jako root: brakujace reguly doas sa tylko
+# wypisane do recznego dopisania.
+#
+# Uzycie: 7aconfigurator [-f]
+# Kod wyjscia: 0 = brak FAIL, 1 = co najmniej jeden FAIL.
+
+REPO=$(cd "$(dirname "$0")" && pwd)
+DIR=$HOME/.7a
+FIX=0
+FAILS=0
+WARNS=0
+
+case $1 in
+-f) FIX=1 ;;
+"") ;;
+*) echo "usage: 7aconfigurator [-f]" >&2; exit 2 ;;
+esac
+
+ok()   { printf '  OK    %s\n' "$*"; }
+warn() { printf '  WARN  %s\n' "$*"; WARNS=$((WARNS + 1)); }
+fail() { printf '  FAIL  %s\n' "$*"; FAILS=$((FAILS + 1)); }
+hdr()  { printf '\n%s\n' "$*"; }
+
+# Rozwija wiodace ~ (xrdb zostawia je doslownie, apki rozwijaja same).
+expand() {
+	case $1 in
+	"~"/*) printf '%s\n' "$HOME/${1#\~/}" ;;
+	*) printf '%s\n' "$1" ;;
+	esac
+}
+
+# --- programy zewnetrzne -------------------------------------------------
+# prog "apki" [opcjonalny]: brak programu = FAIL, a dla opcjonalnych WARN.
+need() {
+	prog=$1 apps=$2
+	if command -v "$prog" >/dev/null 2>&1; then
+		ok "$prog ($apps)"
+	elif [ "$3" = opt ]; then
+		warn "$prog not found - optional for $apps"
+	else
+		fail "$prog not found - needed by $apps"
+	fi
+}
+
+hdr "External programs"
+need curl      "7arss 7aweather 7askm"
+need sqlite3   "manual inspection of ~/.7a/*.db" opt
+need xterm     "7amount 7arun 7ascan (or set *.terminal)" opt
+need firefox   "7arss 7acenter" opt
+need yt-dlp    "7atube"
+need mpv       "7atube"
+need xwd       "7asnapshot"
+need convert   "7asnapshot 7ascan (ImageMagick)"
+need display   "7aclock 7ascan (ImageMagick)" opt
+need feh       "7ascan viewer" opt
+need make      "7agroff 7acnc"
+need groff     "7agroff"
+need man       "7agroff Help"
+need showrgb   "7aroot"
+need ssh       "7async"
+need ping      "7aping"
+need xrdb      "theme (X resources)"
+if [ "$(uname)" = OpenBSD ]; then
+	need usbdevs   "7ascan"
+	need scanimage "7ascan (sane-backends)" opt
+fi
+
+hdr "User scripts"
+for s in skanuj negatyw; do
+	if [ -x "$HOME/bin/$s" ]; then ok "~/bin/$s (7ascan)"
+	else warn "~/bin/$s missing or not executable - 7ascan"; fi
+done
+if [ -x "$HOME/bin/open.sh" ]; then ok "~/bin/open.sh (7arun)"
+else warn "~/bin/open.sh missing - 7arun cannot open plain files"; fi
+
+# --- doas ----------------------------------------------------------------
+# doas -C sprawdza regule bez uruchamiania czegokolwiek i bez hasla, ale
+# musi moc przeczytac doas.conf (domyslnie bywa 0600 root).
+if [ "$(uname)" = OpenBSD ]; then
+	hdr "doas rules (permit nopass needed for doas -n)"
+	if [ ! -r /etc/doas.conf ]; then
+		warn "/etc/doas.conf not readable - cannot check, rules needed:"
+		for c in mount umount ifconfig wsconsctl; do
+			printf '          permit nopass :wheel cmd %s\n' "$c"
+		done
+	else
+		for pair in mount:7amount umount:7amount ifconfig:7awifi \
+		    wsconsctl:7adisplay; do
+			c=${pair%%:*} app=${pair#*:}
+			r=$(doas -C /etc/doas.conf "$c" 2>/dev/null)
+			case $r in
+			*nopass*) ok "$c ($app)" ;;
+			permit*) fail "$c: rule asks for a password - $app uses doas -n; add: permit nopass :wheel cmd $c" ;;
+			*) fail "$c: no rule - add: permit nopass :wheel cmd $c ($app)" ;;
+			esac
+		done
+	fi
+fi
+
+# --- ~/.7a ---------------------------------------------------------------
+hdr "User files ($DIR)"
+if [ -d "$DIR" ]; then
+	ok "$DIR"
+elif [ $FIX = 1 ] && mkdir -p "$DIR"; then
+	ok "$DIR created"
+else
+	fail "$DIR missing (run with -f to create)"
+fi
+
+# plik_w_~/.7a sample_w_repo apki
+conf() {
+	f=$DIR/$1 sample=$REPO/$2
+	if [ -f "$f" ]; then
+		ok "$1 ($3)"
+	elif [ $FIX = 1 ] && [ -d "$DIR" ] && cp "$sample" "$f"; then
+		ok "$1 copied from $2"
+	else
+		warn "$1 missing - $3 starts empty (run with -f to copy $2)"
+	fi
+}
+conf center.conf center.conf.sample 7acenter
+conf run.icons   run.icons.sample   7arun
+conf sync.conf   sync.conf.sample   7async
+
+# Bazy: tylko czy da sie je pisac; brak = apka zalozy przy starcie.
+for db in tasks.db organizer.db film.db shop.db skm.db; do
+	f=$DIR/$db
+	if [ ! -e "$f" ]; then
+		ok "$db not created yet (made on first use)"
+	elif [ -r "$f" ] && [ -w "$f" ]; then
+		ok "$db"
+	else
+		fail "$db not readable/writable by $(id -un)"
+	fi
+done
+
+# --- zasoby X ------------------------------------------------------------
+hdr "X resources"
+if [ -z "$DISPLAY" ]; then
+	warn "DISPLAY not set - skipping X resource and icon checks"
+else
+	RES=$(xrdb -query 2>/dev/null)
+	# Wartosc po pierwszym ':' (iconPath sam zawiera ':'), bez bialych
+	# znakow z obu stron - tak jak obcina ui.c.
+	res() {
+		printf '%s\n' "$RES" | awk -v k="$1" '
+		index($0, k ":") == 1 {
+			v = substr($0, length(k) + 2)
+			sub(/^[ \t]+/, "", v); sub(/[ \t]+$/, "", v)
+			print v; exit
+		}'
+	}
+
+	if [ -z "$RES" ]; then
+		warn "resource database empty - built-in colors/font (xrdb -merge ~/.Xresources)"
+	else
+		ok "$(printf '%s\n' "$RES" | wc -l | tr -d ' ') resources loaded"
+	fi
+
+	font=$(res '*uiFont')
+	if [ -z "$font" ]; then
+		ok "uiFont not set - apps use their fallback font"
+	elif ! command -v xlsfonts >/dev/null 2>&1; then
+		warn "xlsfonts not found - cannot check uiFont '$font'"
+	elif [ -n "$(xlsfonts -fn "$font" 2>/dev/null)" ]; then
+		ok "uiFont: $font"
+	else
+		# ui.c laduje uiFont przez XLoadQueryFont (XLFD/alias), nie Xft
+		warn "uiFont '$font' unknown to the X server - apps fall back silently"
+	fi
+
+	hdr "Icons"
+	for key in 7aCenter.iconPath 7aRun.iconPath; do
+		v=$(res "$key")
+		[ -z "$v" ] && continue
+		old=$IFS; IFS=:
+		for d in $v; do
+			d=$(expand "$d")
+			if [ -d "$d" ]; then ok "$key: $d"
+			else warn "$key: directory $d missing"; fi
+		done
+		IFS=$old
+	done
+	for app in 7aGroff 7aBubbles 7aTube 7aMount 7aSnapshot 7aWifi \
+	    7aPicker 7aDisplay 7aRun; do
+		v=$(res "$app.boxIcon")
+		[ -z "$v" ] && continue
+		f=$(expand "$v")
+		case $f in /*) ;; *) continue ;; esac  # wzgledna = wzgl. iconPath
+		if [ -r "$f" ]; then ok "$app.boxIcon"
+		else warn "$app.boxIcon: $f missing - built-in icon used"; fi
+	done
+	for app in 7aTodo 7aGroff 7aTube 7aScan 7aMount; do
+		v=$(res "$app.terminal")
+		[ -z "$v" ] && continue
+		if command -v "${v%% *}" >/dev/null 2>&1; then ok "$app.terminal: $v"
+		else fail "$app.terminal: ${v%% *} not found"; fi
+	done
+
+	# Pozycje center.conf bez ikony: trzecie pole wskazuje nieistniejacy
+	# plik (bezwzgledna sciezka) - zgadywanych ikon tu nie sprawdzamy.
+	# (here-doc zamiast potoku: petla w biezacej powloce, liczy WARNS)
+	if [ -f "$DIR/center.conf" ]; then
+		while IFS='|' read -r name icon; do
+			[ -z "$icon" ] || [ -r "$icon" ] ||
+			    warn "center.conf: icon for '$name' missing: $icon"
+		done <<-EOF
+		$(awk -F'|' 'NF >= 3 && $3 ~ /^\// { print $1 "|" $3 }' "$DIR/center.conf")
+		EOF
+	fi
+fi
+
+printf '\n%d failure(s), %d warning(s)\n' "$FAILS" "$WARNS"
+[ $FAILS = 0 ]
