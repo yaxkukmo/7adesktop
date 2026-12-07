@@ -666,25 +666,36 @@ static void
 UpdateNetwork(void)
 {
     char cmd[128], buf[4096];
-    char signal[8] = "";
+    int pct = -1;
     char *p, *nl;
 
     snprintf(cmd, sizeof(cmd), "ifconfig %s 2>/dev/null", g_iface);
     RunCommand(cmd, buf, sizeof(buf));
 
+    /* Linia "ieee80211: join|nwid SSID chan N bssid ... 80% ..." - siec
+     * moze byc skonfigurowana przez "join" albo przez "nwid" (np. w
+     * hostname.if), a sterowniki bez skali RSSI (ic_max_rssi == 0) podaja
+     * sygnal w dBm zamiast w % - wtedy przeliczenie jak na Linuksie. */
     p = buf;
-    while (p && *p) {
+    while (p && *p && pct < 0) {
         nl = strchr(p, '\n');
         if (nl)
             *nl = '\0';
 
-        if (strstr(p, "ieee80211:") != NULL && strstr(p, "join") != NULL) {
+        if (strstr(p, "ieee80211:") != NULL) {
             char *tok = strtok(p, " \t");
 
             while (tok) {
                 size_t tl = strlen(tok);
+
                 if (tl > 1 && tok[tl - 1] == '%') {
-                    snprintf(signal, sizeof(signal), "%s", tok);
+                    pct = atoi(tok); /* atoi zatrzymuje sie na '%' */
+                    break;
+                }
+                if (tl > 3 && strcmp(tok + tl - 3, "dBm") == 0) {
+                    pct = 2 * (atoi(tok) + 100);
+                    if (pct < 0)
+                        pct = 0;
                     break;
                 }
                 tok = strtok(NULL, " \t");
@@ -694,9 +705,11 @@ UpdateNetwork(void)
         p = nl ? nl + 1 : NULL;
     }
 
-    if (signal[0]) {
-        g_net_signal_frac = atoi(signal) / 100.0; /* atoi zatrzymuje sie na '%' z konca tokena */
-        snprintf(g_net_signal_label, sizeof(g_net_signal_label), "WIFI: %s", signal);
+    if (pct >= 0) {
+        if (pct > 100)
+            pct = 100;
+        g_net_signal_frac = pct / 100.0;
+        snprintf(g_net_signal_label, sizeof(g_net_signal_label), "WIFI: %d%%", pct);
     } else {
         g_net_signal_frac = -1.0;
         snprintf(g_net_signal_label, sizeof(g_net_signal_label), "WIFI: -");
