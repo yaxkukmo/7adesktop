@@ -49,9 +49,8 @@
  *              make/groff byly widoczne.
  * Przyciski niezalezne od wyboru (patrz draw()):
  *   - New:     tworzy PUSTY plik nazwa.mm (bez szablonu - patrz
- *              CreateNewMmFile) z wlasnego boxa nad lista, wzorem pola
- *              "New product"/AddCatalogItem w utils/7ashop.c (tu jako
- *              ODREBNY box - wyrazne zyczenie uzytkownika).
+ *              CreateNewMmFile) z pola tekstowego nad lista (bez boxa i
+ *              bez labela), wzorem AddCatalogItem w utils/7ashop.c.
  *   - Help:    "man groff_mm" W TERMINALU (jak Edit - man to pager, wymaga
  *              TTY niezaleznie od widocznosci bledow).
  *   - Reload:  reskan katalogu.
@@ -863,29 +862,20 @@ LoadIcon(UiCtx *ctx, Display *dpy, Window win, unsigned depth, char *path)
     XpmFreeAttributes(&attrs);
 }
 
-/* Box NA CALA SZEROKOSC okna (x=0/width=win_w, margin_l/margin_r wewnatrz
- * style robia reszte - ten sam wzorzec co box "header" w utils/7askm.c),
- * z jednym wierszem: label "New:" + pole tekstowe + przycisk "New". Osobny
- * box (nie wiersz WEWNATRZ listy, jak "New product:" w utils/7ashop.c) -
- * wyrazne zyczenie uzytkownika, zeby obszar dodawania nowego pliku byl
- * wizualnie odrebna sekcja, nie czescia listy dokumentow. */
+/* Wiersz nad lista NA CALA SZEROKOSC okna (poza margin_l/margin_r), bez
+ * boxa i bez labela: pole tekstowe + przycisk "New". */
 static int
-DrawNewFileBox(UiCtx *ctx, const UiBoxStyle *style, int win_w, int y)
+DrawNewFileRow(UiCtx *ctx, int win_w, int y)
 {
-    static int label_w = 0, btn_w = 0;
-    UiBox *box;
-    UiRect row, l, m, r;
+    static int btn_w = 0;
+    int margin = ui_window_margin(ctx);
+    UiRect row, m, r;
 
-    if (label_w == 0) {
-        label_w = ui_text_width(ctx, "New:") + 4;
+    if (btn_w == 0)
         btn_w = ui_button_width(ctx, "New");
-    }
 
-    box = ui_box_begin(ctx, "new_mm", 0, y, win_w, style);
-    row = ui_box_next_rect(box, ROW_H);
-
-    ui_rect_split3(row, label_w, btn_w, 6, &l, &m, &r);
-    ui_label(ctx, l, "New:");
+    row = (UiRect){ margin, y + BOX_MARGIN_TB, win_w - 2 * margin, ROW_H };
+    ui_rect_split3(row, 0, btn_w, 3, NULL, &m, &r);
     ui_textbox(ctx, m, g_new_name, sizeof(g_new_name), &g_new_cursor);
     if (ui_button(ctx, r, "New")) {
         CreateNewMmFile(g_new_name);
@@ -893,14 +883,13 @@ DrawNewFileBox(UiCtx *ctx, const UiBoxStyle *style, int win_w, int y)
         g_new_cursor = 0;
     }
 
-    ui_box_end(box);
-    return y + style->margin_t + ui_box_height(ctx, "new_mm") + style->margin_b;
+    return row.y + row.h;
 }
 
 static void
 draw(UiCtx *ctx, int win_w, int win_h)
 {
-    static UiBoxStyle style, new_style, list_style, side_style;
+    static UiBoxStyle style, list_style, side_style;
     static XColor warn_color;
     static int ready = 0, side_w;
     int y;
@@ -914,8 +903,6 @@ draw(UiCtx *ctx, int win_w, int win_h)
         style.gap = BOX_GAP;
         style.border_color = *ui_theme_line_fg(ctx);
         style.bg_color = *ui_theme_box_bg(ctx);
-        new_style = style;
-        new_style.transparent = 1;
         side_style = style;
         side_style.bg_color = *ui_theme_box_info_bg(ctx);
         side_style.margin_l = SIDE_GAP - SIDE_GAP / 2;
@@ -926,7 +913,7 @@ draw(UiCtx *ctx, int win_w, int win_h)
         ready = 1;
     }
 
-    y = DrawNewFileBox(ctx, &new_style, win_w, 0);
+    y = DrawNewFileRow(ctx, win_w, 0);
     {
         int list_y = y;
 
@@ -941,7 +928,7 @@ draw(UiCtx *ctx, int win_w, int win_h)
 static int
 ComputeContentHeight(void)
 {
-    int new_box_h = BOX_MARGIN_TB + BoxHeightForRows(1) + BOX_MARGIN_TB;
+    int new_box_h = BOX_MARGIN_TB + ROW_H;
     int list_h = BOX_MARGIN_TB + BoxHeightForRows(1 + VISIBLE_ROWS) + BOX_MARGIN_TB;
 
     return new_box_h + list_h + 6 + ROW_H;
