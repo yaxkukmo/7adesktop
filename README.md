@@ -61,6 +61,27 @@ permit nopass :wheel cmd ifconfig
 permit nopass :wheel cmd wsconsctl
 ```
 
+## Command-line arguments
+
+Most apps take only the standard `-geometry`, `-name` and `-title`
+options. These ones need an argument to do anything useful:
+
+| App | Argument | Example |
+|---|---|---|
+| 7asensors | network interface (OpenBSD default `iwm0`; Linux autodetects) | `7asensors em0` |
+| 7aweather | location (required) | `7aweather Gdansk` |
+| 7aping | one or more hosts (required), `-interval SEC` | `7aping 1.1.1.1 openbsd.org` |
+| 7askm | `-stop NAME` (required) | `7askm -stop Gdansk Wrzeszcz` |
+| 7amessage | message text (required), `-confirm`, `-warning` | `7amessage Backup done` |
+| 7anotify | message text (or stdin), `-t SEC`, `-p tl\|tr\|bl\|br`, `-warning`, `-db` | `7anotify -t 5 Hello` |
+| 7async | `sync` or `status` (required) | `7async sync` |
+| 7async-serve | database path (optional) | see below |
+| 7awifi | `-i IF` (default: `7aWifi.interface` or first Wi-Fi interface) | `7awifi -i iwm0` |
+| 7acnc | file to open (optional) | `7acnc part.nc` |
+| 7atodo | `--date YYYY-MM-DD` (optional) | `7atodo --date 2026-12-24` |
+| 7apicker | `-pick` starts picking right away | `7apicker -pick` |
+| 7aclock | `-date`, `-noseconds`, ... (see `7aclock -help`) | `7aclock -date` |
+
 ## Sync (`7async`)
 
 `7async sync` synchronizes `~/.7a/organizer.db` (todos + calendar) between
