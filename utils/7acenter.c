@@ -365,6 +365,22 @@ static const char *kIconDirs[] = {
     "/usr/share/icons/hicolor/48x48/apps",
 };
 
+/* Kopiuje in do out, rozwijajac poczatkowe "~/" na $HOME (jak powloka;
+ * "~user" i "~" w srodku slowa zostaja bez zmian). Zwraca 0, gdy wynik
+ * nie miesci sie w out - wtedy out jest nieokreslony. */
+static int
+ExpandHome(const char *in, char *out, size_t outsz)
+{
+    const char *home = getenv("HOME");
+    int n;
+
+    if (in[0] == '~' && in[1] == '/' && home && home[0] != '\0')
+        n = snprintf(out, outsz, "%s%s", home, in + 1);
+    else
+        n = snprintf(out, outsz, "%s", in);
+    return n >= 0 && (size_t) n < outsz;
+}
+
 /* Basename pierwszego tokenu polecenia (np. "/usr/bin/firefox -p" ->
  * "firefox") - pod taka nazwa szuka sie pliku ikony. */
 static void
@@ -747,13 +763,18 @@ LoadIconFiles(UiCtx *ctx, LauncherEntry *e)
     char base[sizeof(e->icon_override)];
     size_t i;
 
+    char path[1024];
+
     ClearEntryIcon(e);
     if (!g_dpy)
         return;
 
-    if (e->icon_override[0] == '/') {
-        if (TryLoadIconPath(ctx, e, e->icon_override) && e->has_icon)
-            LoadMiniIcon(ctx, e, e->icon_override);
+    if (e->icon_override[0] == '/' ||
+        (e->icon_override[0] == '~' && e->icon_override[1] == '/')) {
+        if (!ExpandHome(e->icon_override, path, sizeof(path)))
+            return;
+        if (TryLoadIconPath(ctx, e, path) && e->has_icon)
+            LoadMiniIcon(ctx, e, path);
         return;
     }
 
@@ -1227,12 +1248,25 @@ static void
 LaunchEntry(const LauncherEntry *e)
 {
     char buf[sizeof(e->command)];
+    char expanded[4096];    /* argumenty z rozwinietym "~/", jeden po drugim */
     char *argv[MAX_CMD_TOKENS];
+    size_t used = 0;
     pid_t pid;
+    int i;
 
     snprintf(buf, sizeof(buf), "%s", e->command);
     if (SplitCommand(buf, argv, MAX_CMD_TOKENS) == 0)
         return;
+    /* Bez powloki nikt inny nie rozwinie tyldy (np. "xrdb ~/.Xresources");
+     * argument, ktory sie nie zmiesci, zostaje nierozwiniety. */
+    for (i = 0; argv[i] != NULL; i++) {
+        if (argv[i][0] != '~' || argv[i][1] != '/')
+            continue;
+        if (ExpandHome(argv[i], expanded + used, sizeof(expanded) - used)) {
+            argv[i] = expanded + used;
+            used += strlen(argv[i]) + 1;
+        }
+    }
 
     pid = fork();
     if (pid == 0) {

@@ -18,7 +18,8 @@
 #  - puste linie i linie zaczynajace sie od "#" sa ignorowane;
 #  - komenda jest dzielona spacjami; "..." grupuje argument ze spacjami
 #    (cudzyslowy sa usuwane, bez escapowania), uruchamiana przez execvp, wiec musi byc w $PATH
-#    albo podana pelna sciezka;
+#    albo podana pelna sciezka; argument zaczynajacy sie od "~/" jest
+#    rozwijany na $HOME (inne skladnie powloki nie);
 #  - reczna zmiana pliku wymaga ponownego uruchomienia 7acenter.
 #  - "[Nazwa:exec=komenda]" to zakladka z generatora: przy kazdym wejsciu
 #    na nia 7acenter uruchamia komende przez /bin/sh (potoki, ~ dzialaja)
@@ -40,7 +41,7 @@
 # (tylko PNG/SVG w motywie), a apki z TEGO projektu w ogole nie maja
 # zadnej ikony na dysku - stad trzecie pole pozwala nadpisac automatyczne
 # zgadywanie:
-#  - zaczyna sie od "/" -> bezwzgledna sciezka do KONKRETNEGO pliku .svg, .xpm
+#  - zaczyna sie od "/" albo "~/" -> bezwzgledna sciezka do KONKRETNEGO pliku .svg, .xpm
 #    albo .xbm (.xbm rysowane w kolorze iconForeground, np.
 #    utils/icons/*_48.xbm; .svg tylko z plaskich sciezek M/L/H/V/Z, np.
 #    "Terminal|xterm|/home/user/download/Iris/scalable/apps/gnome-terminal.svg"),
