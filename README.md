@@ -9,7 +9,55 @@ make
 make clean
 ```
 
-Dependencies: `libX11`. Some apps additionally require `sqlite3` or `libXpm`.
+## Dependencies
+
+Run `./7aconfigurator` to check what is missing on your system.
+
+### Build (libraries + tools)
+
+| Dependency | Needed by |
+|---|---|
+| C99 compiler (`cc`), `make` (GNU make or bmake), `pkg-config` | everything |
+| `libX11` | all GUI apps |
+| `sqlite3` (library) | 7acal, 7atodo, 7afilm, 7anotify, 7askm, 7askm-fetch, 7ashop, 7async, 7async-serve |
+| `libXpm` | 7acenter, 7abubbles, 7agroff, 7atube, 7amount, 7awifi, 7adisplay, 7apicker |
+| `libXrandr` (RandR >= 1.3) | 7adisplay |
+
+On OpenBSD X11, `libXpm` and `libXrandr` come with xenocara; only
+`sqlite3` needs `pkg_add`.
+
+### Runtime (external programs)
+
+| Program | Needed by |
+|---|---|
+| `curl` | 7arss, 7aweather, 7askm |
+| `yt-dlp`, `mpv` | 7atube |
+| `xwd`, ImageMagick (`convert`) | 7asnapshot |
+| ImageMagick (`convert`, `display`) | 7ascan, 7aclock (`display`, optional) |
+| `make`, `groff`, `man` | 7agroff (7acnc uses `make` too) |
+| `showrgb` | 7aroot |
+| `ssh` | 7async |
+| `ping` | 7aping |
+| `xrdb` | theme (X resources) |
+| `sqlite3` (command line) | `make install` / `7aconfigurator -f` (creates `organizer.db`) |
+| `xterm` (or `*.terminal` resource) | 7amount, 7arun, 7ascan (optional) |
+| `firefox` | 7arss, 7acenter (optional) |
+| `feh` | 7ascan image viewer (optional) |
+| `usbdevs`, `scanimage` (sane-backends) | 7ascan (OpenBSD) |
+| `~/bin/skanuj`, `~/bin/negatyw` | 7ascan (user scripts) |
+| `~/bin/open.sh` | 7arun, opening plain files (optional) |
+
+### doas rules (OpenBSD)
+
+7amount, 7awifi and 7adisplay run privileged commands with `doas -n`, so
+they need passwordless rules in `/etc/doas.conf`:
+
+```
+permit nopass :wheel cmd mount
+permit nopass :wheel cmd umount
+permit nopass :wheel cmd ifconfig
+permit nopass :wheel cmd wsconsctl
+```
 
 ## Sync (`7async`)
 
