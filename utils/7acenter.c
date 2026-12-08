@@ -70,7 +70,7 @@
  *    do przeszukania tych samych katalogow zamiast zgadywania z komendy;
  *  - zasob X "7aCenter.iconPath" (lista katalogow rozdzielona ":", jak
  *    $PATH) - dopisuje WLASNE katalogi z ikonami PRZED wbudowana lista
- *    kIconDirs, patrz Xresources.sample.
+ *    kIconDirs, patrz Xresources.sample_en.
  * Gdy nic nie znaleziono (albo znaleziony plik jest podejrzanie duzy/
  * uszkodzony), fallback na PROCEDURALNA ikone (kolorowy kwadrat +
  * inicjal, kolor = hash nazwy nad mala stala paleta - deterministyczny,

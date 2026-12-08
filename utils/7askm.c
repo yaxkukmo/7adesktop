@@ -912,7 +912,7 @@ main(int argc, char **argv)
      * + SB_GAP(6) + SCROLLBAR_W(20); dest_w=150 (dosc miejsca na typowa nazwe
      * stacji docelowej, dluzsze ucinane "..." przez ui_label_ellipsis - patrz
      * DrawDirectionBox) daje 312+30 = 342, zaokraglone do win_w = 346.
-     * Gdy windowMargin/boxPadding (zasoby X, patrz Xresources.sample) sa
+     * Gdy windowMargin/boxPadding (zasoby X, patrz Xresources.sample_en) sa
      * inne niz domyslne, box/kolumna "To" robi sie po prostu
      * odpowiednio wezszy WEWNATRZ tego samego okna (ui_box_begin liczy
      * outer_w z przekazanej szerokosci), bez przepelnienia. */

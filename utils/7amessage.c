@@ -16,7 +16,7 @@
  *
  * Tlo boxa z tekstem (boxInfoBackground) i kolor tekstu (foreground) sa
  * NIEZALEZNIE konfigurowalne przez baze zasobow X - to nie nowy mechanizm,
- * tylko ui_theme_box_info_bg()/ui_theme_fg() z ui.c (patrz Xresources.sample), ktore
+ * tylko ui_theme_box_info_bg()/ui_theme_fg() z ui.c (patrz Xresources.sample_en), ktore
  * ta apka po prostu uzywa tak jak kazdy inny port w tym katalogu.
  *
  * ui.c nie ma wlasnego zawijania tekstu (ui_label rysuje jeden wiersz i

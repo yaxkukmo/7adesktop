@@ -491,7 +491,7 @@
 ! co ustawia xrdb we wlasciwosci RESOURCE_MANAGER okna root), NIE z tego
 ! pliku bezposrednio - trzeba go najpierw zaladowac do serwera:
 !
-!   xrdb -merge ~/.Xresources.sample
+!   xrdb -merge ~/.Xresources.sample_pl
 !
 ! (albo dopisac powyzsze linie do wlasnego ~/.Xresources i zrobic
 ! xrdb -merge ~/.Xresources). Jesli baza jest pusta (xrdb nigdy nie byl

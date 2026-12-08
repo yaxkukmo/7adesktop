@@ -19,7 +19,7 @@
  *            wybraniu wiersza (klik), najnizszy dolna krawedzia rowno z
  *            dolna linia boxa listy.
  *
- * Akcje definiowane w zasobach X (patrz Xresources.sample):
+ * Akcje definiowane w zasobach X (patrz Xresources.sample_en):
  *   7aBubbles.terminalCommand, 7aBubbles.llmCommand, 7aBubbles.readmeCommand
  * Komenda idzie przez "/bin/sh -c" z cwd = katalog projektu i sciezka w
  * zmiennej $PROJECT - nazwa katalogu nigdy nie jest wklejana do tekstu

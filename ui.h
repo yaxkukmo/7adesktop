@@ -38,7 +38,7 @@ typedef struct {
  * XLFD lub alias bitmapowy, np. "-misc-fixed-medium-r-normal--13-*-*-*-*-*-iso10646-1"
  * lub "fixed"; NIE fontconfig - XLoadQueryFont + XDrawString16, bez Xft; nazwa
  * CELOWO nie jest samym "font" - to by kolidowalo z XtNfont, powszechnym
- * zasobem kazdej apki Xt/Xaw/Motif na tym systemie, patrz Xresources.sample)
+ * zasobem kazdej apki Xt/Xaw/Motif na tym systemie, patrz Xresources.sample_en)
  * ma pierwszenstwo, jesli ustawiony; jesli resource jest zly (literowka,
  * nieznana rodzina), cichy powrot do fontname z tego argumentu. */
 UiCtx *ui_init(Display *dpy, Window win, GC gc, const char *fontname, int w, int h);
@@ -94,7 +94,7 @@ const XColor *ui_theme_box_info_bg(UiCtx *ctx);
 
 /* odleglosc box-ow od LEWEJ/PRAWEJ krawedzi okna (px) - domyslnie 8,
  * nadpisywalne zasobem X "windowMargin"/"WindowMargin" (patrz
- * Xresources.sample), wczytywanym raz w ui_init. Apki uzywaja tej
+ * Xresources.sample_en), wczytywanym raz w ui_init. Apki uzywaja tej
  * wartosci zamiast wlasnych hardkodowanych stalych przy pozycjonowaniu
  * box-ow wzgledem lewej/prawej krawedzi (np. style.margin_l/margin_r).
  * Odstepy PIONOWE (gora/dol, UiBoxStyle.margin_t/margin_b) to osobna
@@ -104,7 +104,7 @@ int ui_window_margin(UiCtx *ctx);
 
 /* wewnetrzny odstep zawartosci boxa od jego LEWEJ/PRAWEJ krawedzi (px) -
  * domyslnie 6, nadpisywalny zasobem X "boxPadding"/"BoxPadding" (patrz
- * Xresources.sample, limit 32), wczytywanym raz w ui_init. Apki wpisuja
+ * Xresources.sample_en, limit 32), wczytywanym raz w ui_init. Apki wpisuja
  * go do UiBoxStyle.padding_l/padding_r. Odpowiednik ui_window_margin, ale
  * WEWNATRZ boxa; padding PIONOWY (padding_t/padding_b) zostaje per-apka,
  * bo wchodzi w dokladnie liczone wysokosci okien. */

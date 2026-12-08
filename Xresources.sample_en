@@ -1,0 +1,525 @@
+! Sample X resources for apps built on this library (ui.c/ui.h:
+! demo, 7aweather and the other ports from ../7a*).
+!
+! ui_init reads ONLY these global names/classes from the X resource
+! database (see init_theme_colors in ui.c) - WITHOUT a program name prefix
+! (e.g. "7aweather*" would do nothing here) - so the entries below work
+! the same for ALL apps of this library at once. These colors currently
+! cannot be set per app through .Xresources - this is the global theme of
+! the whole "7a*" family, not a setting of a single app.
+!
+! Three basic resources (background/foreground/activeBackground) and four
+! narrower, optional ones (boxBackground/buttonBackground/iconForeground/
+! lineForeground) - those four INHERIT from background/foreground by
+! default if not set separately (exactly the same fallback pattern as
+! iconForeground/lineForeground in the original WeatherBox.h from
+! ../7aweather), so the three basic ones are usually enough, and the four
+! only serve to fine-tune a single category without touching the rest.
+!
+! A color is given as "#rrggbb" or an X11 name (e.g. "steelblue") - see
+! the /usr/share/X11/rgb.txt database, if installed.
+
+! -- Basic (enough in most cases) ----------------------------------------
+
+*background:        #eaeaea
+*foreground:         #202020
+*activeBackground:   steelblue
+
+! Font - the resource is called "uiFont", NOT "font"! A plain "*font: ..."
+! ALSO hits every other Xt/Xaw/Motif app on the system (xterm, xclock,
+! xedit, ...) - it is the standard name (XtNfont) of nearly every such
+! widget, so a global "*font:" would change the font of ALL those apps at
+! once. "uiFont" does not collide with that convention.
+!
+! The value is an XLFD or a core X11 alias (like the fontname passed to
+! ui_init in each app), NOT fontconfig - the font is loaded by the X
+! server through XLoadQueryFont (no Xft). Preferably ending in iso10646-1
+! (Unicode, including Polish characters). No quotes (values in
+! .Xresources are NOT quoted). If unset (or unknown to the X server -
+! typo, missing font), every app silently falls back to the hardcoded
+! "-misc-fixed-medium-r-normal--13-*-*-*-*-*-iso10646-1" (in 7aclock -
+! the date font).
+!
+! Memory: XLoadQueryFont keeps metrics of EVERY character in the font's
+! range - full misc-fixed iso10646-1 (the fallback) is about 768 kB per
+! app, e.g. adobe-helvetica iso10646-1 about 105 kB. A font with smaller
+! character coverage = less memory in every process.
+!*uiFont:             -adobe-helvetica-medium-r-*-*-11-*-*-*-*-*-iso10646-1
+
+! Bold font - buttons, column headers, "Name:" labels and the part up to
+! ':' in "Label: value" texts. Same syntax as uiFont. If unset, the bold
+! variant of uiFont is used (XLFD weight field replaced with "bold", e.g.
+! -misc-fixed-bold-r-normal--13-...); if the server does not know that
+! either (or uiFont is an alias like "fixed") - plain uiFont. A second
+! font is a second chunk of memory (see above - bold misc-fixed
+! iso10646-1 is large too).
+!*uiBoldFont:         -adobe-helvetica-bold-r-*-*-11-*-*-*-*-*-iso10646-1
+
+! -- Narrower categories (optional - uncomment to override individually) -
+
+! Background of boxes drawn by apps (e.g. both boxes in 7aweather) -
+! default = background.
+!*boxBackground:      #dcdcdc
+
+! Background of info boxes (work log/status in 7ascan, video details in
+! 7atube, day grid in 7acal, text in 7amessage) - default
+! = boxBackground.
+!*boxInfoBackground:  #e8e8f4
+
+! Background of NON-hovered buttons (ui_button) - default = background.
+! Hover still uses activeBackground, unchanged.
+!*buttonBackground:   #f0f0f0
+
+! Color of icons drawn by apps (e.g. thermometer/wind/cloud/rain in
+! 7aweather) - default = foreground.
+!*iconForeground:     #336699
+
+! Line color - borders of boxes, buttons, checkboxes, textboxes, list
+! column header cells (ui_header_cell) -
+! default = foreground. In 7aclock - the border of the date frame.
+!*lineForeground:     #808080
+
+! 3D outline: borderStyle: 3d (default flat = a single line as before).
+! In 3D lineForeground is the DARK part of the outline, lineHighlight the
+! LIGHT one (default = lineForeground, so without it the outline still
+! looks flat). Boxes, text fields, checkboxes, bars and tabs are sunken
+! (dark top/left, light bottom/right); buttons are raised, and pressed
+! ones (mouse button held over them) - sunken. A box frame takes its dark
+! part from that box's border_color (usually = lineForeground).
+!*borderStyle:        3d
+!*lineHighlight:      #ffffff
+
+! Filled/unfilled part of ui_meter/ui_segment_meter bars and squares (RAM
+! usage, signal strength, battery percent, CPU cores in 7asensors) -
+! default activeBarBg = activeBackground and inactiveBarBg =
+! boxBackground, but they have their OWN resource, so the bars can be
+! recolored without changing the ui_button hover color (which also uses
+! activeBackground). The bar/square frame is always lineForeground.
+!*activeBarBg:        #2e8b57
+!*inactiveBarBg:      #cfcfcf
+
+! Background of list column header cells (ui_header_cell - 7atube, 7askm,
+! 7agroff). Default #f6cccc.
+!*headerBackground:   #f6cccc
+
+! Dot of the selected radio option (ui_selection_mark - 7ascan, 7asnapshot)
+! and the square of a checked checkbox (ui_checkbox - e.g. 7atube).
+! Default #cc0000.
+!*markForeground:     #cc0000
+
+! Background of text fields (ui_textbox/ui_textbox_digits) - default =
+! background. For example: light yellow makes edit fields stand out from
+! the rest of the UI. In 7aclock - the date frame (overrides
+! 7aclock.dateBg / the -db flag).
+!*inputBg:            #fffff0
+
+! Distance of boxes from the LEFT/RIGHT window edge, in pixels - default
+! 8 (identical to the former hardcoded value, so no such resource = no
+! change in look). Works globally for ALL apps of this library, like the
+! colors above. VERTICAL spacing (top/bottom, between header and content
+! etc.) is NOT controlled by this resource - it is a separate value,
+! hardcoded per app (often ALSO serving as the gap between consecutive
+! boxes, not only the distance from the edge).
+!*windowMargin:       4
+
+! Inner spacing of box content from the box's LEFT/RIGHT edge (px) in
+! all 7a* apps - the counterpart of windowMargin, but INSIDE a box.
+! Default 6 (the previous value in most apps), limit 32. VERTICAL spacing
+! of content from the box's top/bottom edge is NOT controlled by it (it
+! is part of precisely computed window heights, stays per app).
+! 7amessage and demo have their own, larger spacing and do not use it.
+!*boxPadding:         3
+
+! Rounded corners of all elements in all 7a* apps (boxes, buttons, text
+! fields, checkboxes, bars, list rows, calendar cells, menus,
+! scrollbars...) - radius in pixels. 0 (default) = square corners as
+! before; limit 32, and for small elements the radius is additionally
+! clamped to 1/3 of the shorter side. No antialiasing. In 7aclock - the
+! date frame.
+!*cornerRadius:       6
+
+! The leading "*" is equivalent here to an entry without it
+! (background: ...) - ui.c queries these names as a single, "bare"
+! component (not "prog.background"), so both forms match identically.
+! "*" is kept for consistency with the typical style of global entries
+! in .Xresources (easier to recognize at a glance as a global entry, not
+! part of a longer path).
+
+! -----------------------------------------------------------------------
+! 7atodo (per app, unlike the global entries above)
+! -----------------------------------------------------------------------
+!
+! Unlike the theme colors above (ui_theme_*, shared by ALL 7a* apps),
+! these resources are read directly by utils/7atodo.c (ReadAppString in
+! main()) under its own class prefix "7aTodo." - they work ONLY for
+! 7atodo and have no effect on other apps in this directory.
+
+! Commands run on Edit / editing in a terminal / clicking the text.
+!7aTodo.editor:                  nvim
+!7aTodo.terminal:                urxvt
+!7aTodo.viewer:                  vim -R
+
+! Background of a normal/selected list row.
+!7aTodo.rowBackground:           white
+!7aTodo.selectBackground:        gray70
+
+! -----------------------------------------------------------------------
+! 7asensors (per app, unlike the global entries above)
+! -----------------------------------------------------------------------
+!
+! Commands run when clicking the "SMT" button next to the CPU section
+! header - they enable/disable SMT depending on the current state. The
+! button is visible when the SMT state can be read: OpenBSD >=6.4 (sysctl
+! hw.smt) or Linux >=4.19 (/sys/devices/system/cpu/smt/active); hidden
+! otherwise. The default commands need elevated privileges - adjust to
+! your setup (e.g. "sudo ...", or a wrapper script that does not ask for
+! a password).
+! OpenBSD (doas):
+!7aSensors.smtOnCommand:          doas sysctl hw.smt=1
+!7aSensors.smtOffCommand:         doas sysctl hw.smt=0
+! Linux (pkexec):
+!7aSensors.smtOnCommand:          pkexec sh -c 'echo on > /sys/devices/system/cpu/smt/control'
+!7aSensors.smtOffCommand:         pkexec sh -c 'echo off > /sys/devices/system/cpu/smt/control'
+
+! Fill color of the "BAT:" bar when the machine runs on battery (AC not
+! connected). On AC the bar has the normal theme color (activeBarBg).
+!7aSensors.batteryOnColor:        green
+
+! Command whose output 7amessage shows after clicking the "WIFI:" bar.
+! The interface name is available as "$1" (do not paste it by hand).
+! OpenBSD (default):
+!7aSensors.wifiInfoCommand:       ifconfig "$1"
+! Linux (default; iw shows SSID and signal, without iw - /proc/net/wireless; ip - addresses):
+!7aSensors.wifiInfoCommand:       if command -v iw >/dev/null; then iw dev "$1" link; else cat /proc/net/wireless; fi; ip addr show "$1"
+
+! -----------------------------------------------------------------------
+! 7acenter (per app, unlike the global entries above)
+! -----------------------------------------------------------------------
+!
+! Extra directories searched for *.svg/*.xpm/*.xbm icons of launched
+! programs (see utils/7acenter.c and center.conf.sample) - a list
+! separated by ":" (like $PATH), searched BEFORE the built-in list
+! (/usr/share/pixmaps, /usr/local/share/pixmaps,
+! /usr/X11R6/include/X11/pixmaps, /usr/share/icons/hicolor/{32x32,48x48}/
+! apps), so your own directories WIN for the same file name.
+! Useful e.g. for your own directory of hand-collected/drawn icons for
+! apps without any .xpm on disk.
+! .svg icons: only a simple subset (flat M/L/H/V/Z paths, like SGI IRIX
+! icons converted from .fti), e.g. the "Iris scalable" set directories:
+!   /home/user/download/Iris/scalable/apps:/home/user/download/Iris/scalable/devices
+!7aCenter.iconPath:  /home/user/.7a/icons:/usr/local/share/pixmaps/extra
+!
+! Initial grid icon size in px (16..96, later changed with the thumbwheel
+! below the view buttons, not saved). The dock and the list have a fixed
+! size.
+!7aCenter.iconSize:  32
+
+! -----------------------------------------------------------------------
+! 7askm (per app, unlike the global entries above)
+! -----------------------------------------------------------------------
+!
+! Background of a normal departure list row - same pattern and resource
+! name as 7aTodo.rowBackground above.
+!7aSKM.rowBackground:             white
+
+! -----------------------------------------------------------------------
+! 7agroff (per app, unlike the global entries above)
+! -----------------------------------------------------------------------
+!
+! Directory with DOCUMENT.mm/DOCUMENT.pdf file pairs managed by the app.
+!7aGroff.dir:                     ~/projects/groff
+
+! Commands run on Edit/Open - same pattern as 7aTodo.editor/
+! 7aTodo.terminal above. "make" (the Make action) is NOT configurable
+! here - it is the standard build tool, see the header of utils/7agroff.c.
+!7aGroff.editor:                  nvim
+!7aGroff.terminal:                urxvt
+!7aGroff.viewer:                  gv --watch
+! boxIcon: an .xpm file (up to 48x48) or .svg (IRIX-style vector, same
+! subset as in 7acenter, drawn sharp at 48x48), "~/" allowed, shown in
+! the box next to the list instead of the app's native icon (the same as
+! the window icon); empty = native icon
+!7aGroff.boxIcon:                 ~/.fvwm/icons/scalable/groff_manager.svg
+
+! -----------------------------------------------------------------------
+! 7abubbles (per app, unlike the global entries above)
+! -----------------------------------------------------------------------
+!
+! Commands of the "Open" and "LLM" buttons for the selected directory in
+! ~/projects. Run through "/bin/sh -c" with the project directory as cwd;
+! the full path is also in the $PROJECT variable (always quote it - the
+! directory name is NOT pasted into the command, so spaces/shell
+! characters in the name are safe).
+!7aBubbles.terminalCommand:       urxvtc -cd "$PROJECT"
+!7aBubbles.llmCommand:            urxvtc -cd "$PROJECT" -e claude
+!
+! The "Readme" button appears only when the project has README, README.md
+! or README.txt (in that order); the full path to the file is in $README.
+!7aBubbles.readmeCommand:         urxvtc -e less "$README"
+! boxIcon: an .xpm file (up to 48x48) or .svg (IRIX-style vector, same
+! subset as in 7acenter, drawn sharp at 48x48), "~/" allowed, shown in
+! the box next to the list instead of the app's native icon (the same as
+! the window icon); empty = native icon
+!7aBubbles.boxIcon:               ~/.fvwm/icons/scalable/projects.svg
+
+! -----------------------------------------------------------------------
+! 7aexit (per app, unlike the global entries above)
+! -----------------------------------------------------------------------
+!
+! Icons of the Reboot/Halt/Quit buttons: an .svg file (IRIX-style vector,
+! same subset as in 7acenter), "~/" allowed, the drawing itself scaled to
+! the whole button (minus 4 px); empty or load error = built-in Material
+! Design icon
+!7aExit.rebootIcon:               ~/.fvwm/icons/scalable/restart.svg
+!7aExit.haltIcon:                 ~/.fvwm/icons/scalable/halt.svg
+!7aExit.quitIcon:                 ~/.fvwm/icons/scalable/exit.svg
+
+! -----------------------------------------------------------------------
+! 7amessage / 7anotify (per app, unlike the global entries above)
+! -----------------------------------------------------------------------
+!
+! Icon next to the text: infoIcon by default, warningIcon with -warning
+! (in 7amessage also with -confirm). An .svg file (subset as in
+! 7acenter), "~/" allowed; empty or load error = built-in Material Design
+! icon
+!7aMessage.infoIcon:              ~/.fvwm/icons/scalable/info.svg
+!7aMessage.warningIcon:           ~/.fvwm/icons/scalable/warning.svg
+!7aNotify.infoIcon:               ~/.fvwm/icons/scalable/info.svg
+!7aNotify.warningIcon:            ~/.fvwm/icons/scalable/warning.svg
+
+! -----------------------------------------------------------------------
+! 7arss (per app, unlike the global entries above)
+! -----------------------------------------------------------------------
+!
+! Feeds for the Wykop/Hejto/Mastodon/Google tabs - items from several
+! feeds of one tab are mixed into one list (max 8 feeds per tab).
+! wykop:  RSS feed URLs separated by spaces (there is also .../rss/upcoming).
+! hejto:  like wykop; the only known feed is "gorace" (https://hejto.pl/rss.xml).
+! mastodon: space separated: "tag" = posts with the hashtag on mastodon.social,
+!         "@account" = posts of an account, or a full feed URL (another
+!         instance, e.g. https://fosstodon.org/tags/openbsd.rss); the 20
+!         latest posts per feed.
+! google: Google News queries separated by ";", "top" = top stories.
+!7aRSS.wykop:                     https://wykop.pl/rss
+!7aRSS.hejto:                     https://hejto.pl/rss.xml
+!7aRSS.mastodon:                  openbsd linux
+!7aRSS.google:                    top;linux OR bsd;archaeology
+
+! -----------------------------------------------------------------------
+! 7atube (per app, unlike the global entries above)
+! -----------------------------------------------------------------------
+!
+! Player (Play without a terminal, Audio with --no-video in a terminal)
+! and yt-dlp (search + Save) - both may be multi-word, e.g. a custom mpv
+! format or cookies for yt-dlp. Save downloads to downloadDir (created if
+! needed) in a terminal kept open until Enter. The Quality checkbox in
+! the window appends "--ytdl-format=..." to the player (an mpv option -
+! the player must be mpv or something with the same option) and
+! "-f ..." to yt-dlp on Save.
+!7aTube.player:                   mpv --ytdl-format=bestvideo[height<=?1080]+bestaudio/best
+!7aTube.ytdlp:                    yt-dlp
+!7aTube.terminal:                 urxvt
+!7aTube.downloadDir:              ~/Videos
+! boxIcon: an .xpm file (up to 48x48) or .svg (IRIX-style vector, same
+! subset as in 7acenter, drawn sharp at 48x48), "~/" allowed, shown in
+! the box next to the list instead of the app's native icon (the same as
+! the window icon); empty = native icon
+!7aTube.boxIcon:                  ~/.fvwm/icons/scalable/youtube.svg
+
+! -----------------------------------------------------------------------
+! 7ascan (per app) - frontend for the skanuj and negatyw scripts
+! -----------------------------------------------------------------------
+!
+! scanCommand/negativeCommand: scripts (split on spaces, no quotes;
+! leading ~ expanded). usbBus/vidpid: where and what to look for with
+! "usbdevs -v -d" (same values as USBBUS/VIDPID in skanuj).
+! terminal: for the Fix button (doas MAKEDEV/chown asks for a password),
+! must understand "-e prog args...". directory/prefix: the scan file is
+! directory/prefixNN.tiff with the first free NN. resolution: 600, 1200,
+! 2400 or 3600. viewer: feh or display (preview after scan/conversion).
+!7aScan.scanCommand:              ~/bin/skanuj
+!7aScan.negativeCommand:          ~/bin/negatyw
+!7aScan.usbBus:                   /dev/usb0
+!7aScan.vidpid:                   07b3:130c
+!7aScan.terminal:                 xterm
+!7aScan.directory:                ~/scans
+! ImageMagick for the histogram (if missing, IM6 convert is tried)
+!7aScan.imageMagick:              magick
+!7aScan.prefix:                   frame
+!7aScan.resolution:               3600
+!7aScan.viewer:                   feh
+
+! -----------------------------------------------------------------------
+! 7amount (per app) - mounting removable disks (OpenBSD only)
+! -----------------------------------------------------------------------
+!
+! Mount/Unmount (mount points in ~/mnt) need doas nopass rules for
+! mount/umount - see the header of utils/7amount.c.
+! terminal: for the Disklabel button (runs TERMINAL -e doas disklabel -E sdN)
+!7aMount.terminal:                xterm
+! boxIcon: an .xpm file (up to 48x48) or .svg (IRIX-style vector, same
+! subset as in 7acenter, drawn sharp at 48x48), "~/" allowed, shown in
+! the box next to the list instead of the app's native icon (the same as
+! the window icon); empty = native icon
+!7aMount.boxIcon:                 ~/.fvwm/icons/scalable/disc_manager.svg
+
+! -----------------------------------------------------------------------
+! 7asnapshot (per app) - screenshots via xwd + convert (ImageMagick)
+! -----------------------------------------------------------------------
+!
+! prefix: start of the default file name, to which the app appends the
+! first free number and the format extension (~/screenshot1.png,
+! ~/screenshot2.png, ...); "~/" allowed
+!7aSnapshot.prefix:               ~/screenshot
+! boxIcon: an .svg file (vector, subset as in 7acenter) in the box
+! instead of the app's native icon; empty = native icon
+!7aSnapshot.boxIcon:              ~/.fvwm/icons/scalable/screenshot.svg
+
+! -----------------------------------------------------------------------
+! 7awifi (per app) - Wi-Fi network selection (OpenBSD only)
+! -----------------------------------------------------------------------
+!
+! interface: Wi-Fi interface (the -i flag takes precedence); empty = the
+! first net80211 interface
+!7aWifi.interface:                iwm0
+! boxIcon: an .xpm file (max 48x48) or .svg in the box instead of the
+! app's native icon; "~/" allowed, empty = native icon
+!7aWifi.boxIcon:                  ~/.fvwm/icons/scalable/wifi.svg
+
+! -----------------------------------------------------------------------
+! 7apicker (per app) - screen color picker
+! -----------------------------------------------------------------------
+!
+! boxIcon: an .xpm file (max 48x48) or .svg in the box instead of the
+! app's native icon; "~/" allowed, empty = native icon
+!7aPicker.boxIcon:                ~/.fvwm/icons/scalable/picker.svg
+
+! -----------------------------------------------------------------------
+! 7adisplay (per app) - monitor settings via RandR
+! -----------------------------------------------------------------------
+!
+! boxIcon: an .xpm file (max 48x48) or .svg in the box instead of the
+! app's native icon; "~/" allowed, empty = native icon
+!7aDisplay.boxIcon:               ~/.fvwm/icons/scalable/display.svg
+
+! -----------------------------------------------------------------------
+! 7aclock (per app, unlike the global entries above)
+! -----------------------------------------------------------------------
+!
+! Colors of the clock's own elements - each also has a CLI flag (in
+! parentheses), which wins over the resource. Without an entry:
+! foreground (secondHand: #e05050, dateBg: inputBg, background:
+! background). Solid background of the whole window (no box) -
+! 7aclock.background. Date border/font/corners - from the global entries
+! above (lineForeground/uiFont/cornerRadius), without own flags.
+!7aclock.background:              #1a1a2e
+!7aclock.hands:                   #e0e0e0
+!7aclock.secondHand:              #e05050
+!7aclock.ring:                    #e0e0e0
+!7aclock.hourTick:                #e0e0e0
+!7aclock.minuteTick:              #e0e0e0
+!7aclock.dateFg:                  #e0e0e0
+!7aclock.dateBg:                  #1a1a2e
+
+! -----------------------------------------------------------------------
+! 7ajumps (per app, unlike the global entries above)
+! -----------------------------------------------------------------------
+!
+! Bar of launcher icons. Each entry is a command with arguments, run
+! without a shell (tokens separated by spaces, no quotes/variables/~).
+! An empty value hides that icon. Without an entry: just the program name
+! (looked up in $PATH). Icon hover = activeBackground, icon color =
+! iconForeground.
+!7ajumps.todoCommand:             7atodo
+!7ajumps.calCommand:              7acal
+!7ajumps.volCommand:              7avol -geometry +0-0
+!7ajumps.sensorsCommand:          7asensors em0
+!7ajumps.exitCommand:             7aexit
+
+! -----------------------------------------------------------------------
+! 7acal (per app, unlike the global entries above)
+! -----------------------------------------------------------------------
+!
+! Day cell backgrounds (X11 color name or #rrggbb). The selected day and
+! a day with an entry take precedence over the weekend; today takes
+! precedence over a day with an entry.
+!7aCal.dayBackground:      white
+!7aCal.weekendBackground:  gray95
+!7aCal.todayBackground:    red
+!7aCal.entryBackground:    darkgreen
+
+! -----------------------------------------------------------------------
+! 7avol (per app, unlike the global entries above)
+! -----------------------------------------------------------------------
+!
+! Mixer control: on Linux the name for amixer (default Master, e.g.
+! PCM/Speaker), on OpenBSD the prefix for sndioctl (default output,
+! i.e. output.level/output.mute).
+!7aVol.control:                   Master
+
+! -----------------------------------------------------------------------
+! 7abiff (per app) - xbiff counterpart for an mbox mailbox
+! -----------------------------------------------------------------------
+!
+! file: mbox file (default $MAIL, then /var/mail/$USER).
+! update: how often to stat() the file, in seconds (1..3600, default 30).
+! clickCommand: shell command for the "Open" button.
+! newMailCommand: shell command run when new mail arrives (mbox
+!   modified after the last read, mtime > atime - like xbiff/mutt);
+!   the unread count is passed as $1, e.g. a script that plays a
+!   sound and shows a notification.
+! fullPixmap/emptyPixmap (+ ...Mask): XBM files of the mailbox icon (max
+!   128x128), full path (no ~). An .svg extension = IRIX-style vector
+!   icon (same subset as in 7acenter) over almost the whole icon box
+!   (66x66), without a mask. If missing, the original xbiff resources are
+!   read (xbiff*fullPixmap etc.); without both - built-in Material icons.
+! fillColor: fill color of the icon mask (...PixmapMask), "#rrggbb"
+!   or an X11 name; default boxBackground. No mask = no fill.
+! iconForeground: color of the icon itself (its bits), only in 7abiff,
+!   as above; default the global iconForeground. The window icon for the
+!   WM stays in the global iconForeground.
+!7aBiff.file:                     /var/mail/user
+!7aBiff.update:                   30
+!7aBiff.clickCommand:             urxvtc -name Mail -e mutt
+!7aBiff.newMailCommand:           ~/bin/newmail.sh
+!7aBiff.fullPixmap:               /home/user/.config/pixmaps/mail-full
+!7aBiff.fullPixmapMask:           /home/user/.config/pixmaps/mail-full-mask
+!7aBiff.emptyPixmap:              /home/user/.config/pixmaps/mail-empty
+!7aBiff.emptyPixmapMask:          /home/user/.config/pixmaps/mail-empty-mask
+!7aBiff.fillColor:                #dcdcdc
+!7aBiff.iconForeground:           black
+
+! -----------------------------------------------------------------------
+! Loading
+! -----------------------------------------------------------------------
+!
+! ui_init reads the resource database from the X server
+! (XResourceManagerString - what xrdb sets in the RESOURCE_MANAGER
+! property of the root window), NOT from this file directly - it has to
+! be loaded into the server first:
+!
+!   xrdb -merge ~/.Xresources.sample_en
+!
+! (or append the lines above to your own ~/.Xresources and run
+! xrdb -merge ~/.Xresources). If the database is empty (xrdb was never
+! run in this X session), ui.c silently falls back to hardcoded defaults
+! (white/black/blue #3366cc - see init_theme_colors in ui.c).
+!
+! To make it work automatically after every login, the xrdb call is
+! usually added once to the X session startup script, e.g.:
+!
+!   ~/.xinitrc (startx) or ~/.xsession (login manager):
+!     xrdb -merge $HOME/.Xresources &
+!
+! A change takes effect only on the NEXT start of an app - the database
+! is read once, in ui_init, there is no live reload.
+
+! 7aroot - directory with bitmaps for xsetroot -bitmap
+!7aRoot.bitmapDir:                /usr/X11R6/include/X11/bitmaps
+
+! 7arun - base directory for relative icon paths in ~/.7a/run.icons
+! (see run.icons.sample); "~/" allowed
+!7aRun.iconPath:                  ~/.fvwm/icons/scalable
+! boxIcon: .svg in the box when the field is empty (when run.icons has no
+! @empty); a relative path = relative to iconPath; none = terminal_48.xbm
+!7aRun.boxIcon:                   ~/.fvwm/icons/scalable/launcher.svg

@@ -183,7 +183,7 @@ static void usage(void)
         "  q / Escape         quit\n"
         "Commands: 7ajumps.todoCommand, calCommand, volCommand,\n"
         "sensorsCommand, exitCommand (empty value hides the icon) -\n"
-        "see Xresources.sample.\n",
+        "see Xresources.sample_en.\n",
         stderr);
 }
 

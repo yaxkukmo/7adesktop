@@ -412,7 +412,7 @@ static void usage(void)
         "  q / Escape         quit\n"
         "Date box border, font and corner radius come from the shared X\n"
         "resources (lineForeground, inputBg, uiFont, cornerRadius) -\n"
-        "see Xresources.sample.\n",
+        "see Xresources.sample_en.\n",
         stderr);
 }
 
