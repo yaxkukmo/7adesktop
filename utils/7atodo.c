@@ -6,7 +6,8 @@
  * wzgledem Xt/Shell).
  *
  * Baza: ~/.7a/organizer.db, wspolna z 7acal i 7aorganizer-tui (repo
- * 7afilm-tui, ktore jako jedyne zarzadza jej schematem). Wiersz listy to
+ * 7afilm-tui, ktore zarzadza jej schematem; nowa baze zaklada tez
+ * "7aconfigurator -f" z organizer.sql - kopii migracji). Wiersz listy to
  * zadanie (tabela todos) albo wpis w kalendarzu (calendar_entries, takze
  * cykliczny) - patrz Row/RunQuery. Zakladka "Todo": dzisiejsze wpisy, pod
  * nimi otwarte zadania; "--date YYYY-MM-DD" (klik dnia w 7acal): wpisy z
@@ -186,7 +187,7 @@ OpenDatabase(void)
     /* bez SQLITE_OPEN_CREATE - brak bazy to blad, nie nowa pusta baza */
     if (sqlite3_open_v2(db_path, &db, SQLITE_OPEN_READWRITE, NULL) != SQLITE_OK) {
         fprintf(stderr, "7atodo: cannot open %s: %s\n"
-                "7atodo: run 7aorganizer-tui once to create it\n",
+                "7atodo: run 7aconfigurator -f to create it\n",
                 db_path, sqlite3_errmsg(db));
         exit(1);
     }

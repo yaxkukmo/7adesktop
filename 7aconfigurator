@@ -2,9 +2,9 @@
 # 7aconfigurator - sprawdza, czy srodowisko jest gotowe dla apek 7a*.
 #
 # Tylko raport (OK/WARN/FAIL na stdout); z -f dodatkowo tworzy ~/.7a i
-# kopiuje brakujace pliki *.sample z repo. Nie zaklada baz SQLite - robia
-# to same apki przy pierwszym otwarciu (jeden schemat w jednym miejscu)
-# i nigdy nie zmienia niczego jako root: brakujace reguly doas sa tylko
+# kopiuje brakujace pliki *.sample z repo oraz zaklada ~/.7a/organizer.db
+# z organizer.sql (pozostale bazy zakladaja same apki przy pierwszym
+# otwarciu). Nigdy nie zmienia niczego jako root: brakujace reguly doas sa tylko
 # wypisane do recznego dopisania.
 #
 # Uzycie: 7aconfigurator [-f]
@@ -50,7 +50,7 @@ need() {
 
 hdr "External programs"
 need curl      "7arss 7aweather 7askm"
-need sqlite3   "manual inspection of ~/.7a/*.db" opt
+need sqlite3   "creating organizer.db with -f" opt
 need xterm     "7amount 7arun 7ascan (or set *.terminal)" opt
 need firefox   "7arss 7acenter" opt
 need yt-dlp    "7atube"
@@ -128,8 +128,26 @@ conf center.conf center.conf.sample 7acenter
 conf run.icons   run.icons.sample   7arun
 conf sync.conf   sync.conf.sample   7async
 
-# Bazy: tylko czy da sie je pisac; brak = apka zalozy przy starcie.
+# organizer.db: 7atodo/7acal/7async jej nie zakladaja (schemat jest w
+# organizer.sql, kopii migracji 7aorganizer-tui), wiec brak = FAIL, a -f
+# zaklada ja z organizer.sql. Plik tymczasowy + mv, zeby nieudany sqlite3
+# nie zostawil polowicznej bazy.
+f=$DIR/organizer.db
+if [ -e "$f" ]; then
+	:
+elif [ $FIX = 1 ] && [ -d "$DIR" ] && command -v sqlite3 >/dev/null 2>&1 &&
+    rm -f "$f.new" && sqlite3 "$f.new" < "$REPO/organizer.sql" &&
+    mv "$f.new" "$f"; then
+	ok "organizer.db created from organizer.sql"
+else
+	rm -f "$f.new"
+	fail "organizer.db missing - 7atodo 7acal 7async (run with -f, needs sqlite3)"
+fi
+
+# Bazy: tylko czy da sie je pisac; brak = apka zalozy przy starcie
+# (organizer.db - patrz wyzej).
 for db in tasks.db organizer.db film.db shop.db skm.db; do
+	[ $db = organizer.db ] && [ ! -e "$DIR/$db" ] && continue
 	f=$DIR/$db
 	if [ ! -e "$f" ]; then
 		ok "$db not created yet (made on first use)"

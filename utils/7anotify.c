@@ -246,7 +246,7 @@ SaveToDatabase(const char *msg)
     sqlite3_stmt *stmt;
 
     snprintf(path, sizeof(path), "%s/.7a/organizer.db", home ? home : ".");
-    /* bez SQLITE_OPEN_CREATE - baze tworzy 7aorganizer-tui (patrz 7atodo.c) */
+    /* bez SQLITE_OPEN_CREATE - baze tworzy 7aconfigurator -f (patrz 7atodo.c) */
     if (sqlite3_open_v2(path, &db, SQLITE_OPEN_READWRITE, NULL) != SQLITE_OK) {
         fprintf(stderr, "7anotify: cannot open %s: %s\n", path, sqlite3_errmsg(db));
         sqlite3_close(db);

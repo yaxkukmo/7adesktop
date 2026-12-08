@@ -80,9 +80,10 @@ static const char *const monthNames[12] = {
 
 /* -------------------------------------------------------------------- */
 /* Baza danych - ~/.7a/organizer.db, wspolna z 7aorganizer-tui (repo     */
-/* 7afilm-tui) i 7atodo. Schematem zarzadza WYLACZNIE 7aorganizer-tui    */
-/* (migracje przez PRAGMA user_version) - tutaj tylko sprawdzamy, czy    */
-/* baza jest w wersji, ktora znamy.                                      */
+/* 7afilm-tui) i 7atodo. Schematem zarzadza 7aorganizer-tui (migracje    */
+/* przez PRAGMA user_version), nowa baze zaklada tez 7aconfigurator -f   */
+/* z organizer.sql (kopia migracji) - tutaj tylko sprawdzamy, czy baza   */
+/* jest w wersji, ktora znamy.                                           */
 /* -------------------------------------------------------------------- */
 
 #define ORGANIZER_SCHEMA 3   /* uuid/updated_at/deleted_items pod 7async */
@@ -103,7 +104,7 @@ OpenDatabase(void)
     /* bez SQLITE_OPEN_CREATE - brak bazy to blad, nie nowa pusta baza */
     if (sqlite3_open_v2(db_path, &db, SQLITE_OPEN_READWRITE, NULL) != SQLITE_OK) {
         fprintf(stderr, "7acal: cannot open %s: %s\n"
-                "7acal: run 7aorganizer-tui once to create it\n",
+                "7acal: run 7aconfigurator -f to create it\n",
                 db_path, sqlite3_errmsg(db));
         exit(1);
     }

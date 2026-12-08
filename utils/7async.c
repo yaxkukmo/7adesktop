@@ -286,8 +286,9 @@ QueryInt(const char *sql)
 }
 
 /*
- * Schematem zarzadza WYLACZNIE 7aorganizer-tui - brak bazy to blad, nie
- * nowa pusta baza. foreign_keys: skasowanie zadania zeruje todo_id
+ * Schematem zarzadza 7aorganizer-tui (nowa baze zaklada tez
+ * 7aconfigurator -f z organizer.sql) - brak bazy to blad, nie nowa
+ * pusta baza. foreign_keys: skasowanie zadania zeruje todo_id
  * wpisow, tak jak w organizerze.
  */
 static void
@@ -301,7 +302,7 @@ OpenDatabase(const char *path)
         DieDb("foreign_keys");
     if (QueryInt("PRAGMA user_version") < ORGANIZER_SCHEMA) {
         fprintf(stderr, "7async: %s: schema older than %d - run a current"
-                " 7aorganizer-tui once to create or upgrade it\n",
+                " 7aorganizer-tui once to upgrade it\n",
                 path, ORGANIZER_SCHEMA);
         exit(1);
     }
