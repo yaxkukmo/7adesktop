@@ -2,6 +2,8 @@
 
 A small collection of desktop apps for X11 — weather, calendar, todo, sensors, RSS reader, and more. Built to be fast and light, with minimal resource use.
 
+![7adesktop screenshot](sc.png)
+
 ## Build
 
 ```sh
