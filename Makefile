@@ -141,4 +141,27 @@ demo: utils/demo.c utils/icons/widgets_48.xbm libui.a ui.h
 clean:
 	rm -f *.o *.a demo 7aweather 7asensors 7acal 7atodo 7atimer 7afilm 7amessage 7arss 7acenter 7abubbles 7aclip 7aexit 7abiff 7anotify 7askm 7askm-fetch 7aclock 7ajumps 7aping 7ashop 7agroff 7atube 7avol 7arun 7async 7async-serve 7acnc 7ascan 7aroot 7amount 7asnapshot 7awifi 7apicker 7adisplay
 
-.PHONY: all clean
+# install = install-bin + install-config. Domyslnie ~/bin, bez roota:
+#   make install
+# Do /usr/local/bin binarki jako root, konfiguracja jako uzytkownik
+# (inaczej ~/.7a powstaloby w /root):
+#   make && doas make install-bin BINDIR=/usr/local/bin && make install-config
+# BINDIR musi byc w PATH - apki uruchamiaja sie nawzajem po nazwie.
+# install-bin zalezy od binarek, nie od "all" (strip w "all" jako root
+# zostawilby w drzewie pliki roota), "install -s" stripuje przy kopiowaniu.
+# 7aconfigurator nie jest instalowany - szuka *.sample i organizer.sql
+# obok siebie, wiec dziala z katalogu repo.
+BINDIR = $(HOME)/bin
+PROGS = 7aweather 7asensors 7acal 7atodo 7atimer 7afilm 7amessage 7arss 7acenter 7abubbles 7aclip 7aexit 7abiff 7anotify 7askm 7askm-fetch 7aclock 7ajumps 7aping 7ashop 7agroff 7atube 7avol 7arun 7async 7async-serve 7acnc 7ascan 7aroot 7amount 7asnapshot 7awifi 7apicker 7adisplay
+
+install: install-bin install-config
+
+install-bin: $(PROGS)
+	install -d $(BINDIR)
+	install -s -m 755 $(PROGS) $(BINDIR)
+
+# ~/.7a, pliki *.sample i ~/.7a/organizer.db (patrz 7aconfigurator)
+install-config:
+	sh ./7aconfigurator -f
+
+.PHONY: all clean install install-bin install-config
