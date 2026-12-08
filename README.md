@@ -7,9 +7,20 @@ A small collection of desktop apps for X11 — weather, calendar, todo, sensors,
 ## Build
 
 ```sh
-make
-make clean
+make            # build everything
+make install    # copy the apps to ~/bin and create the config in ~/.7a
 ```
+
+To install system-wide instead:
+
+```sh
+make
+doas make install-bin BINDIR=/usr/local/bin
+make install-config     # as your user, not root
+```
+
+`make clean` removes everything that `make` built — run it only when
+you want to rebuild from scratch.
 
 ## Dependencies
 
