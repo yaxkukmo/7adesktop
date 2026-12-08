@@ -33,7 +33,8 @@
  * zaznaczony wpis do pola (katalog -> od razu jego zawartosc), Enter
  * uruchamia pole tak jak jest; gdy cale pole to sciezka do istniejacego
  * wpisu, ktory nie jest wykonywalnym plikiem (dokument, katalog), idzie
- * jako argument do ~/bin/open.sh (execl, bez sh). Katalog czytany tylko przy zmianie
+ * jako argument do programu z zasobu 7aRun.opener (domyslnie ~/bin/open.sh,
+ * np. /usr/local/bin/open; execl, bez sh). Katalog czytany tylko przy zmianie
  * (readdir + stat na wpis), max MAX_FILES wpisow. Nad polem header z
  * kreska nad kazdym '/' sciezki. Nazwy ze spacjami nie sa cytowane.
  *
@@ -141,6 +142,7 @@ static int    g_pathmode;
 static int    g_name_start;   /* w g_query: poczatek czlonu po ostatnim '/' */
 static int    g_word_end;     /* w g_query: koniec sciezki */
 static int  g_quit = 0;
+static char g_opener[PATH_LEN];  /* zasob 7aRun.opener, "~/" rozwiniete */
 
 /* ~/.7a/run.icons; Vicon ladowany leniwie, wlasciciel: main (vicon_free
  * przed ui_destroy) */
@@ -593,14 +595,15 @@ CompleteFile(void)
 }
 
 /* Cala komenda = sciezka ('/' albo "~/") do istniejacego wpisu, ktory nie
- * jest wykonywalnym plikiem zwyklym -> ~/bin/open.sh z nia jako jedynym
- * argumentem, bez powloki (spacje w nazwie bez cytowania). Zwraca 1, gdy
- * otwarto; 0 = zwykle uruchomienie. */
+ * jest wykonywalnym plikiem zwyklym -> g_opener (zasob 7aRun.opener) z nia
+ * jako jedynym argumentem, bez powloki (spacje w nazwie bez cytowania).
+ * Zwraca 1, gdy otwarto; 0 = zwykle uruchomienie. */
 static int
 OpenFile(const char *cmd)
 {
     const char *home = getenv("HOME");
-    char path[PATH_LEN], opener[PATH_LEN];
+    const char *argv0;
+    char path[PATH_LEN];
     struct stat st;
     int len = (int)strlen(cmd), n;
     pid_t pid;
@@ -619,9 +622,10 @@ OpenFile(const char *cmd)
         return 0;
     if (S_ISREG(st.st_mode) && access(path, X_OK) == 0)
         return 0;
-    n = snprintf(opener, sizeof(opener), "%s/bin/open.sh", home);
-    if (n < 0 || n >= (int)sizeof(opener))
+    if (g_opener[0] == '\0')
         return 0;
+    argv0 = strrchr(g_opener, '/');
+    argv0 = argv0 ? argv0 + 1 : g_opener;
     pid = fork();
     if (pid == -1) {
         perror("7arun: fork");
@@ -629,8 +633,8 @@ OpenFile(const char *cmd)
     }
     if (pid == 0) {
         setsid();
-        execl(opener, "open.sh", path, (char *)NULL);
-        perror(opener);
+        execl(g_opener, argv0, path, (char *)NULL);
+        perror(g_opener);
         _exit(127);
     }
     g_quit = 1;
@@ -1249,6 +1253,12 @@ main(int argc, char **argv)
                            raw, sizeof(raw), "");
         if (raw[0])
             AddDefaultIcon(base, "@empty", raw);
+        ui_resource_string(dpy, "7aRun.opener", "7aRun.Opener",
+                           raw, sizeof(raw), "~/bin/open.sh");
+        if (raw[0] == '~' && raw[1] == '/')
+            snprintf(g_opener, sizeof(g_opener), "%s%s", home ? home : "", raw + 1);
+        else
+            snprintf(g_opener, sizeof(g_opener), "%s", raw);
     }
 
     /* domyslnie na srodku ekranu w poziomie, w gornej czesci w pionie */

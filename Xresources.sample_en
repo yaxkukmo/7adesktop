@@ -523,3 +523,7 @@
 ! boxIcon: .svg in the box when the field is empty (when run.icons has no
 ! @empty); a relative path = relative to iconPath; none = terminal_48.xbm
 !7aRun.boxIcon:                   ~/.fvwm/icons/scalable/launcher.svg
+! opener: program that opens documents/directories typed as a path (gets
+! the path as its only argument, no shell); "~/" allowed
+!7aRun.opener:                    ~/bin/open.sh
+!7aRun.opener:                    /usr/local/bin/open

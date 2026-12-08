@@ -77,7 +77,7 @@ for s in skanuj negatyw; do
 	else warn "~/bin/$s missing or not executable - 7ascan"; fi
 done
 if [ -x "$HOME/bin/open.sh" ]; then ok "~/bin/open.sh (7arun)"
-else warn "~/bin/open.sh missing - 7arun cannot open plain files"; fi
+else warn "~/bin/open.sh missing - 7arun cannot open plain files (unless 7aRun.opener is set)"; fi
 
 # --- doas ----------------------------------------------------------------
 # doas -C sprawdza regule bez uruchamiania czegokolwiek i bez hasla, ale
@@ -205,6 +205,12 @@ else
 		done
 		IFS=$old
 	done
+	v=$(res 7aRun.opener)
+	if [ -n "$v" ]; then
+		f=$(expand "$v")
+		if [ -x "$f" ]; then ok "7aRun.opener: $f"
+		else warn "7aRun.opener: $f missing or not executable - 7arun cannot open plain files"; fi
+	fi
 	for app in 7aGroff 7aBubbles 7aTube 7aMount 7aSnapshot 7aWifi \
 	    7aPicker 7aDisplay 7aRun; do
 		v=$(res "$app.boxIcon")

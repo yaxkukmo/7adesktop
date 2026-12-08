@@ -58,7 +58,7 @@ On OpenBSD X11, `libXpm` and `libXrandr` come with xenocara; only
 | `feh` | 7ascan image viewer (optional) |
 | `usbdevs`, `scanimage` (sane-backends) | 7ascan (OpenBSD) |
 | `~/bin/skanuj`, `~/bin/negatyw` | 7ascan (user scripts) |
-| `~/bin/open.sh` | 7arun, opening plain files (optional) |
+| `~/bin/open.sh` (or `7aRun.opener`, e.g. `/usr/local/bin/open`) | 7arun, opening plain files (optional) |
 
 ### doas rules (OpenBSD)
 
@@ -140,9 +140,10 @@ Ctrl/Shift+Enter runs the field as typed.
 
 Opening files: when the whole field is a path (`/...` or `~/...`) to an
 existing entry that is not an executable regular file (a document or a
-directory), it is passed as the only argument to `~/bin/open.sh`,
-without a shell, so names with spaces need no quoting. `open.sh` must be
-executable. Anything else (programs, commands with arguments, paths that
+directory), it is passed as the only argument to the opener, without a
+shell, so names with spaces need no quoting. The opener is set by the X
+resource `7aRun.opener` (default `~/bin/open.sh`, e.g.
+`/usr/local/bin/open` for the system one) and must be executable. Anything else (programs, commands with arguments, paths that
 do not exist) runs through `sh -c`.
 
 Icons: the box to the right of the list shows an `.svg` icon matching

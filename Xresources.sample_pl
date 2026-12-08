@@ -516,3 +516,7 @@
 ! boxIcon: .svg w boxie przy pustym polu (gdy run.icons nie ma @empty);
 ! sciezka wzgledna = wzgledem iconPath; brak = terminal_48.xbm
 !7aRun.boxIcon:                   ~/.fvwm/icons/scalable/launcher.svg
+! opener: program otwierajacy dokumenty/katalogi wpisane jako sciezka
+! (dostaje sciezke jako jedyny argument, bez powloki); "~/" dozwolone
+!7aRun.opener:                    ~/bin/open.sh
+!7aRun.opener:                    /usr/local/bin/open
