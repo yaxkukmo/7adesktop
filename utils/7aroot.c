@@ -241,27 +241,37 @@ LoadBitmaps(void)
     return 0;
 }
 
-/* Pole "Directory:" -> g_bitmap_dir: "~/" rozwijane do $HOME, koncowe
- * '/' obcinane. Wybor bitmapy wraca na "gray" (albo pierwsza), a klucz
- * podgladu jest uniewazniany, bo ten sam indeks to teraz inny plik. */
-static void
-ReloadBitmaps(void)
+/* in -> g_bitmap_dir: "~/" rozwijane do $HOME, koncowe '/' obcinane.
+ * 0 = sciezka za dluga (g_bitmap_dir puste). */
+static int
+SetBitmapDir(const char *in)
 {
     const char *home = getenv("HOME");
     size_t len;
     int n;
 
-    if (strncmp(g_dir_edit, "~/", 2) == 0 && home)
-        n = snprintf(g_bitmap_dir, sizeof(g_bitmap_dir), "%s/%s", home, g_dir_edit + 2);
+    if (strncmp(in, "~/", 2) == 0 && home)
+        n = snprintf(g_bitmap_dir, sizeof(g_bitmap_dir), "%s/%s", home, in + 2);
     else
-        n = snprintf(g_bitmap_dir, sizeof(g_bitmap_dir), "%s", g_dir_edit);
+        n = snprintf(g_bitmap_dir, sizeof(g_bitmap_dir), "%s", in);
     if (n < 0 || (size_t)n >= sizeof(g_bitmap_dir)) {
         g_bitmap_dir[0] = '\0';
-        snprintf(g_status, sizeof(g_status), "Directory path too long");
+        return 0;
     }
     len = strlen(g_bitmap_dir);
     while (len > 1 && g_bitmap_dir[len - 1] == '/')
         g_bitmap_dir[--len] = '\0';
+    return 1;
+}
+
+/* Pole "Directory:" -> g_bitmap_dir (SetBitmapDir). Wybor bitmapy wraca
+ * na "gray" (albo pierwsza), a klucz podgladu jest uniewazniany, bo ten
+ * sam indeks to teraz inny plik. */
+static void
+ReloadBitmaps(void)
+{
+    if (!SetBitmapDir(g_dir_edit))
+        snprintf(g_status, sizeof(g_status), "Directory path too long");
 
     if (g_bitmap_dir[0] && LoadBitmaps() == -1)
         snprintf(g_status, sizeof(g_status), "Cannot open %s: %s",
@@ -1108,12 +1118,12 @@ main(int argc, char **argv)
     root = RootWindow(dpy, screen);
 
     ui_resource_string(dpy, "7aRoot.bitmapDir", "7aRoot.BitmapDir",
-                       g_bitmap_dir, sizeof(g_bitmap_dir), DEFAULT_BITMAP_DIR);
+                       g_dir_edit, sizeof(g_dir_edit), DEFAULT_BITMAP_DIR);
+    SetBitmapDir(g_dir_edit);
     LoadColors();
     LoadBitmaps();
     LoadSaved();
     DefaultSelection();
-    snprintf(g_dir_edit, sizeof(g_dir_edit), "%s", g_bitmap_dir);
     g_dir_cursor = (int)strlen(g_dir_edit);
     for (i = 0; i < L_COUNT; i++)
         ScrollToSel(&g_lists[i]);

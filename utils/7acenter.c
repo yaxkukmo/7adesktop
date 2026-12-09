@@ -715,14 +715,16 @@ TryLoadIconPath(UiCtx *ctx, LauncherEntry *e, const char *path)
     return e->has_icon;
 }
 
-/* Szuka <dir>/<base>.svg, potem .xpm, potem .xbm. */
+/* Szuka <dir>/<base>.svg, potem .xpm, potem .xbm ("~/" w dir od $HOME). */
 static int
-TryLoadIconInDir(UiCtx *ctx, LauncherEntry *e, const char *dir, const char *base)
+TryLoadIconInDir(UiCtx *ctx, LauncherEntry *e, const char *dir_in, const char *base)
 {
     static const char *const kExts[] = { "svg", "xpm", "xbm" };
-    char path[1024];
+    char dir[512], path[1024];
     size_t i;
 
+    if (!ExpandHome(dir_in, dir, sizeof(dir)))
+        return 0;
     for (i = 0; i < sizeof(kExts) / sizeof(kExts[0]); i++) {
         if (snprintf(path, sizeof(path), "%s/%s.%s", dir, base, kExts[i]) >= (int) sizeof(path))
             return 0;

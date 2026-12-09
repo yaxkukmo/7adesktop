@@ -91,25 +91,38 @@ typedef struct {
     char icon_color[64];       /* "" = iconForeground */
 } Config;
 
+/* "~/x" -> "$HOME/x" - tylko prefiks "~/" albo samo "~", jak w 7amount.c */
+static void
+expand_home(const char *in, char *out, size_t outsz)
+{
+    const char *home = getenv("HOME");
+
+    if (in[0] == '~' && (in[1] == '/' || in[1] == '\0') && home)
+        snprintf(out, outsz, "%s%s", home, in + 1);
+    else
+        snprintf(out, outsz, "%s", in);
+}
+
 /* Sciezka bitmapy: 7aBiff.KEY, a gdy brak - zasob oryginalnego xbiff
  * (xbiff*fullPixmap itd.), zeby istniejace ~/.Xresources dzialalo bez zmian. */
 static void
 pixmap_resource(Display *dpy, const char *key, const char *Key, char *out, size_t cap)
 {
-    char name[64], cls[64], xbiff[1024];
+    char name[64], cls[64], xbiff[1024], raw[1024];
 
     snprintf(name, sizeof(name), "xbiff.%s", key);
     snprintf(cls, sizeof(cls), "XBiff.%s", Key);
     ui_resource_string(dpy, name, cls, xbiff, sizeof(xbiff), "");
     snprintf(name, sizeof(name), "7aBiff.%s", key);
     snprintf(cls, sizeof(cls), "7aBiff.%s", Key);
-    ui_resource_string(dpy, name, cls, out, cap, xbiff);
+    ui_resource_string(dpy, name, cls, raw, sizeof(raw), xbiff);
+    expand_home(raw, out, cap);
 }
 
 static void
 load_config(Display *dpy, Config *cfg)
 {
-    char        dflt[1024], buf[32];
+    char        dflt[1024], raw[1024], buf[32];
     const char *mail = getenv("MAIL");
     const char *user = getenv("USER");
     long        v;
@@ -120,7 +133,8 @@ load_config(Display *dpy, Config *cfg)
         snprintf(dflt, sizeof(dflt), "/var/mail/%s", user ? user : "");
 
     ui_resource_string(dpy, "7aBiff.file", "7aBiff.File",
-                       cfg->path, sizeof(cfg->path), dflt);
+                       raw, sizeof(raw), dflt);
+    expand_home(raw, cfg->path, sizeof(cfg->path));
     ui_resource_string(dpy, "7aBiff.clickCommand", "7aBiff.ClickCommand",
                        cfg->click_cmd, sizeof(cfg->click_cmd),
                        "urxvtc -name Mail -e mutt");
