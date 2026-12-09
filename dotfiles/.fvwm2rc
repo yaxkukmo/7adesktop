@@ -1,0 +1,274 @@
+ImagePath $[HOME]/.fvwm/icons:+
+Read $[HOME]/.fvwm/theme
+InfoStoreAdd terminal urxvtc
+
+#################
+# work area + tiling:  Alt+t
+#################
+Emulate Mwm
+#EWMHBaseStruts 195 0 0 0
+Style * EWMHMaximizeUseWorkingArea
+Style * EWMHPlacementUseWorkingArea
+Style * MinOverlapPlacement
+
+
+DestroyFunc AutoTile 
+AddToFunc AutoTile 
++ I FvwmRearrange -tile -ewmhiwa 0 0 100 100
+DestroyFunc Tile 
+AddToFunc Tile 
++ I Test (EnvMatch infostore.TileSwitch$[monitor.current] ON) TileOff 
++ I TestRc (NoMatch) TileOn 
+DestroyFunc TileOn 
+AddToFunc TileOn 
++ I AutoTile 
++ I InfoStoreAdd TileSwitch$[monitor.current] ON 
+DestroyFunc TileOff 
+AddToFunc TileOff 
++ I All (CurrentPage, !Iconic, CirculateHit, !Sticky) Maximize Off 
++ I InfoStoreAdd TileSwitch$[monitor.current] OFF 
+Key t A 4 Tile
+
+#################
+# style for toolchest and sticky applications
+#################
+Style Toolchest !Maximizable, !Borders, WindowShadeShrinks, !Button 1, !Button 2, !Button 4, !Closable, Sticky, !StickyStippledTitle, WindowListSkip, StaysOnBottom
+Style FvwmPager Title, !Borders, !Button 1, !Button 2, !Button 4, !Handles, !Closable, WindowShadeShrinks, !Button 1, !Button 2, !Button 4, Sticky, !StickyStippledTitle, WindowListSkip, StaysOnBottom, Layer 0
+Style Clock Title, !Borders, Button 1, !Button 2, !Button 4, WindowShadeShrinks, !Closable, !StickyStippledTitle, WindowListSkip, Sticky, StaysOnBottom, Layer 0, FixedSize
+Style 7aExit  !Title, !Borders, !Button 1, !Button 2, !Button 4, Sticky, !StickyStippledTitle, StaysOnBottom, WindowListSkip, FixedSize
+Style Monitors StickyAcrossDesks, !WindowShadeShrinks,  !StickyStippledTitle, !StickyStippledIconTitle
+Style Host* StickyAcrossDesks, !WindowShadeShrinks,  !StickyStippledTitle, !StickyStippledIconTitle, FixedSize
+Style Todo StickyAcrossDesks, !WindowShadeShrinks,  !StickyStippledTitle, !StickyStippledIconTitle, FixedSize
+Style Calendar StickyAcrossDesks, !WindowShadeShrinks,  !StickyStippledTitle, !StickyStippledIconTitle, FixedSize
+Style Active* Title, !Borders, !Handles, Button 1, !Button 2, !Button 4, Closable, WindowListSkip, Sticky, StaysOnBottom, Layer 0, !WindowShadeShrinks,  !StickyStippledTitle
+Style 7aMessage Title, Borders, !StickyStippledTitle, Sticky, StaysOnTop, PositionPlacement Center
+Style 7aBiff !Title, !Borders, !Handles, !Button 1, !Button 2, !Button 4, !Closable, !StickyStippledTitle, WindowListSkip, Sticky, StaysOnBottom, Layer 0
+
+
+OpaqueMoveSize 0
+Style * SnapAttraction 4 Icons ScreenIcons
+Style * SnapGrid 100 1000
+EdgeScroll 0 0
+MoveThreshold 3
+BugOpts FlickeringMoveWorkAround On
+
+#################
+# Window and Menu settings
+#################
+Style * Handles, HandleWidth 6
+TitleStyle LeftJustified
+#TitleStyle Height 22
+TitleStyle Colorset 4
+TitleStyle ActiveUp Colorset 6
+TitleStyle ActiveDown Colorset 6
+#Flat
+#BorderStyle Solid 
+BorderStyle Active Colorset 14 -- Flat
+BorderStyle Inactive Colorset 13 -- Flat
+TitleStyle -- Flat
+
+# Button colors
+Style * Colorset 4
+Style * HilightColorset 6
+
+
+Style "firefox" StartsOnPage 0 1 1, EWMHIgnoreStateHints
+
+#Style * MwmBorder, MwmFunctions, MwmDecor, MwmButtons
+
+MenuStyle * TrianglesSolid
+MenuStyle * PopupOffset 0 -1
+MenuStyle * TitleColorset 16
+MenuStyle * HilightTitleBack, HilightBack, ActiveColorset 8, Hilight3DOff, VerticalItemSpacing 3 3
+MenuStyle * SeparatorsLong
+MenuStyle * MenuColorset 11
+MenuStyle * TitleUnderlines0
+#Flat
+MenuStyle * BorderWidth 0 
+MenuStyle * ItemFormat "%.15|%.5l%.5l%.5r%3.6>%10|"
+Menustyle * TitleWarp
+SnapAttraction 10
+
+#################
+# Window focus settings
+#################
+#Module FvwmAuto 300 Raise Nop
+Style * USPosition, USSize
+Style * SloppyFocus
+
+#################
+# Here are vector buttons and width of the border and hadlers
+#ButtonStyle 2			\
+#################
+ButtonStyle 4 Vector 13 40x60@4 40x40@3 60x40@3 60x60@3 40x60@3 \
+45x65@4 65x65@3 65x45@3 \
+45x55@4 45x45@2 57x45@2 57x55@0 45x55@0 \
+-- Flat
+ButtonStyle 2 Vector 13 20x80@4 20x15@3 75x15@3 75x80@3 20x80@3 \
+23x85@4 82x85@3 82x20@3  \
+23x78@4 23x18@2 73x18@2 73x78@0 23x78@0 \
+-- Flat
+ButtonStyle 1 Vector 13 15x60@4 15x40@3 80x40@3 80x60@3 15x60@3 \
+20x65@4 85x65@3 85x45@3 \
+18x58@4 18x43@2 78x43@2 78x55@0 18x55@0 \
+-- Flat
+
+DestroyFunc 4dwmShowDesktop
+AddToFunc   4dwmShowDesktop
++ I All (CurrentPage, Iconic, State 1) 4dwmRestoreDesktop
++ I TestRc (Match) Break
++ I All (CurrentPage, !Iconic, !Sticky, !State 1) ThisWindow State 1 True
++ I All (CurrentPage, !Iconic, !Sticky, State 1) Iconify
+
+DestroyFunc 4dwmRestoreDesktop
+AddToFunc   4dwmRestoreDesktop
++ I All (CurrentPage, Iconic, State 1) Iconify off
++ I All (CurrentPage, State 1) ThisWindow State 1 False
+
+DestroyFunc 4dwmMaximize
+AddToFunc   4dwmMaximize
++ M Move
++ C Raise
++ D Maximize 100 100
+#
+#################
+# What should be done after click on particular button
+#################
+#
+Mouse 0 1 A Menu WindowMenu Close
+Mouse 1 2 A Maximize 100 100
+Mouse 1 2 4 Maximize 0 100
+Mouse 0 4 A Iconify
+Mouse 1 I A DeiconifyAndRearrange
+Mouse 1 R A Menu FvwmMenuRoot
+Mouse 1 T A Function 4dwmMaximize
+
+#
+#################
+# Icon settings
+#################
+#
+Style * SnapGrid 1
+BugOpts RaiseOverUnmanaged on
+
+EdgeResistance 20
+Style * EdgeMoveResistance 0
+EdgeThickness 1
+Style * IconTitleFormat %n
+Style * IconBox 1700x500+210+0, IconGrid 1 1, IconFill Left Top
+Style * IconSize 97 79
+Style * IconBackgroundColorset 3
+Style * IconBackgroundRelief 0 
+Style * IconTitleRelief 0 
+Style * IconBackgroundPadding 0
+Style * IconTitle
+Style * IconOverride
+Style * DecorateTransient
+
+# iconify and deiconify
+#
+
+DestroyFunc DeiconifyAndRearrange
+AddToFunc DeiconifyAndRearrange
+ + C Iconify off
+ + C All (CurrentPage, Iconic) PlaceAgain Icon
+ + M Move
+
+DestroyFunc IconFunc
+AddToFunc IconFunc
+ + C DeiconifyAndRearrange
+ + M Raise
+ + M Move
+ + D DeiconifyAndRearrange
+
+Mouse 1 I A DeiconifyAndRearrange
+
+#
+# Pager settings
+#
+
+DesktopSize 3x1
+DesktopName 0 OpenBSD Desktop Alpha
+DesktopName 1 OpenBSD Desktop Bravo
+DestroyModuleConfig FvwmPager: *
+*FvwmPager: Rows 2
+*FvwmPager: Columns 1
+*FvwmPager: Fore #5680ab
+#*FvwmPager: UseSkipList
+*FvwmPager: MoveThreshold 3
+*FvwmPager: WindowBorderWidth 1
+*FvwmPager: LabelsAbove
+*FvwmPager: Geometry 190x130+0-166
+*FvwmPager: DeskColor 0 orange
+*FvwmPager: DeskColor 1 turquoise3
+
+Read $[HOME]/.fvwm/menu
+
+*Toolchest: Columns 1
+*Toolchest: Rows 6
+*Toolchest: BoxSize smart
+*Toolchest: Padding 11 0
+*Toolchest: ActiveColorset 8
+*Toolchest: ButtonGeometry 190x27+0+210
+*Toolchest: (Right, Colorset 11, Frame 0, Icon toolIcon.xpm, Title (Side, Left) "Applications", Action (Mouse 1) \
+	`Menu ToolDesktop rectangle $widthx$height+$left+$top +$widthp-5p +1p`)
+*Toolchest: (Right, Colorset 11, Frame 0, Title (Side, Left) 'Desktop', Icon toolIcon.xpm, Action (Mouse 1) \
+    	`Menu Desktop rectangle $widthx$height+$left+$top  +$widthp-5p +1p`)
+*Toolchest: (Right, Colorset 11, Frame 0, Title (Side, Left) "Winterm", Action (Mouse 1) \
+    	`Exec urxvtc -title Winterm`)
+*Toolchest: (Right, Colorset 11, Frame 0, Title (Side, Left) "Web Browser", Action (Mouse 1) \
+    	`Exec firefox`)
+*Toolchest: (Right, Colorset 11, Frame 0, Title (Side, Left) "Run...",  Action (Mouse 1) \
+    	`Exec 7arun -name 7aRun -title "Run..."`)
+
+#
+# simplest key bindings
+#
+Key r A CM Menu ToolDesktop
+Key Tab A M WindowList Root c c ShowPage, IconifiedAtEnd, NoDeskNum Meta_L 
+Key Left A M Scroll -100 0
+Key Right A M Scroll +100 +0
+Key Down A M GotoDesk 0 1
+Key Up A M GotoDesk 0 0
+Key h A 4 Move w-10 
+Key l A 4 Move w+10
+Key j A 4 Move w-0 w+10
+Key h A 4 Move w-0 w-10
+Key L A CM Exec exec xlock -mode matrix
+Key R A CM Exec exec 7arun -name "Run..." -title "Run..."
+Key Left A  CM   Resize direction West 
+Key Right A CM   Resize direction East 
+Key Up A    CM   Resize direction North 
+Key Down A  CM   Resize direction South
+Key m A 4 Menu WindowMenu Window 0 0
+#
+# start additional applications and fvwm modoules
+#
+
+DestroyFunc ReIconify
+AddToFunc ReIconify
++ I Iconify False                                                              
++ I Iconify True
+
+
+#+ I Module FvwmEvent
+
+DestroyFunc OnPageChange                                                       
+AddToFunc   OnPageChange                                                       
++ I SetEnv FVWM_PAGE $[desk.n]x$[page.nx]
++ I EwmhBaseStruts 195 0 0 0
++ I Test (EnvMatch FVWM_PAGE 0x0) EwmhBaseStruts 195 307 0 0
++ I Test (EnvMatch FVWM_PAGE 0x1) EwmhBaseStruts 0 0 0 0
++ I Test (EnvMatch FVWM_PAGE 1x0) EwmhBaseStruts 195 300 0 0
+DestroyModuleConfig FvwmEvent-Page: *
+*FvwmEvent-Page: new_page OnPageChange
+*FvwmEvent-Page: new_desk OnPageChange
+AddToFunc StartFunction
+
+DestroyFunc StartFunction
+AddToFunc StartFunction
++  I Module FvwmButtons Toolchest
++  I Module FvwmPager 0 1
++  I Module FvwmAuto 300 Raise Nop
++ I Module FvwmEvent FvwmEvent-Page
++ I Function OnPageChange

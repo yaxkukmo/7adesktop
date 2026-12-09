@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="50pt" height="50pt" viewBox="0 0 100 100">
+  <title>Kłódka</title>
+  <g id="cien" transform="matrix(0.85 0 0 0.85 7.5 32.48)">
+    <path d="M1.50 56.98L58.24 27.82L98.50 48.51L41.76 77.67z" fill="#C0C0C0" fill-opacity="0.5"/>
+  </g>
+  <g id="podstawa" transform="matrix(0.85 0 0 0.85 7.5 32.48)">
+    <path d="M76.54 31.73C80.20 38.98,80.20 46.51,76.54 54.31L41.76 72.18L1.50 51.49L58.24 22.33z" fill="#ffffff" stroke="#ffffff" stroke-width="0.6" stroke-linejoin="round"/>
+    <path d="M76.54 54.31C84.77 49.62,94.84 39.20,93.01 36.62C93.01 37.32,84.77 35.51,76.54 31.73C80.20 38.98,80.20 46.51,76.54 54.31z" fill="#ffffff" stroke="#ffffff" stroke-width="0.6" stroke-linejoin="round"/>
+    <path d="M76.54 54.31L41.76 72.18L1.50 51.49L58.24 22.33L76.54 31.73" fill="none" stroke="#000000" stroke-width="1.1" stroke-linejoin="round"/>
+    <path d="M76.54 54.31C84.77 49.62,94.84 39.20,93.01 36.62C93.01 37.32,84.77 35.51,76.54 31.73" fill="none" stroke="#000000" stroke-width="1.1" stroke-linejoin="round"/>
+  </g>
+  <g id="ikona" transform="matrix(0.9 0 0 0.9 0.3 3.087)">
+    <g id="motyw">
+      <path d="M17.06 83.62L34.14 92.40L34.14 53.36L17.06 44.58z" fill="#86682c" stroke="#000000" stroke-width="1.10" stroke-linejoin="round"/>
+      <path d="M17.06 44.58L65.86 19.49L82.94 28.27L34.14 53.36z" fill="#ead08a" stroke="#000000" stroke-width="1.10" stroke-linejoin="round"/>
+      <path d="M34.14 92.40L82.94 67.32L82.94 28.27L34.14 53.36z" fill="#c9a24e" stroke="#000000" stroke-width="1.10" stroke-linejoin="round"/>
+      <path d="M54.88 30.15L54.88 13.07L62.20 16.84L62.20 33.92z" fill="#7e8096" stroke="#000000" stroke-width="1.10" stroke-linejoin="round"/>
+      <path d="M54.88 13.07L51.22 10.07L58.54 13.84L62.20 16.84z" fill="#7e8096" stroke="#000000" stroke-width="1.10" stroke-linejoin="round"/>
+      <path d="M30.48 42.70L30.48 21.96L37.80 25.72L37.80 46.46z" fill="#7e8096" stroke="#000000" stroke-width="1.10" stroke-linejoin="round"/>
+      <path d="M39.02 9.03L53.66 1.50L60.98 5.26L46.34 12.79z" fill="#e6e7ef" stroke="#000000" stroke-width="1.10" stroke-linejoin="round"/>
+      <path d="M30.48 21.96L39.02 9.03L46.34 12.79L37.80 25.72z" fill="#7e8096" stroke="#000000" stroke-width="1.10" stroke-linejoin="round"/>
+      <path d="M37.80 46.46L37.80 25.72L46.34 12.79L60.98 5.26L69.52 9.41L69.52 30.15L62.20 33.92L62.20 16.84L58.54 13.84L48.78 18.85L45.12 25.62L45.12 42.70z" fill="#c3c5d2" stroke="#000000" stroke-width="1.10" stroke-linejoin="round"/>
+      <path d="M58.54 49.36L64.64 52.32L61.59 57.55L63.42 68.81L53.66 73.83L55.49 60.68L52.44 58.59z" fill="#231a45" stroke="#000000" stroke-width="1.10" stroke-linejoin="round"/>
+    </g>
+  </g>
+</svg>

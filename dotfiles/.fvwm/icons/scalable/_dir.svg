@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="50pt" height="50pt" viewBox="0 0 100 100">
+  <title>Katalog</title>
+  <g id="cien">
+    <path d="M14.13 89.99L69.31 61.63L85.87 70.14L30.69 98.50z" fill="#C0C0C0" fill-opacity="0.5"/>
+  </g>
+  <g id="motyw">
+    <path d="M15.24 86.14L15.24 29.86L22.96 33.83L22.96 90.12z" fill="#96781d" stroke="#000000" stroke-width="0.99" stroke-linejoin="round"/>
+    <path d="M15.24 29.86L70.42 1.50L78.14 5.47L22.96 33.83z" fill="#fff83d" stroke="#000000" stroke-width="0.99" stroke-linejoin="round"/>
+    <path d="M22.96 90.12L22.96 33.83L78.14 5.47L78.14 61.75z" fill="#f2c230" stroke="#000000" stroke-width="0.99" stroke-linejoin="round"/>
+    <path d="M15.24 29.86L15.24 19.93L22.96 23.90L22.96 33.83z" fill="#842a27" stroke="#000000" stroke-width="0.99" stroke-linejoin="round"/>
+    <path d="M15.24 19.93L37.31 8.58L45.03 12.56L22.96 23.90z" fill="#ff5850" stroke="#000000" stroke-width="0.99" stroke-linejoin="round"/>
+    <path d="M37.31 8.58L45.03 14.55L52.76 18.52L45.03 12.56z" fill="#ff5850" stroke="#000000" stroke-width="0.99" stroke-linejoin="round"/>
+    <path d="M22.96 33.83L22.96 23.90L45.03 12.56L52.76 18.52z" fill="#d6453f" stroke="#000000" stroke-width="0.99" stroke-linejoin="round"/>
+  </g>
+</svg>

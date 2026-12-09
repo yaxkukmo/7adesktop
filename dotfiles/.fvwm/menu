@@ -1,0 +1,245 @@
+
+#
+#################
+# root menu
+#################
+#
+
+DestroyMenu "FvwmMenuRoot"
+AddToMenu "FvwmMenuRoot" "Root Menu" Title
++ "Show Desktop" Function 4dwmShowDesktop
++ "E&xit 4Dwm " Popup FvwmExitFvwmPopup
+
+DestroyMenu "FvwmExitFvwmPopup"
+AddToMenu FvwmExitFvwmPopup "Exit 4Dwm?" Title
++ "&Restart"   Restart fvwm3 -f $HOME/.fvwm2rc
++ "&Restart ver. 1"   Restart fvwm -f $HOME/.mwm/fvwmrc
++ "&Quit"      Quit
+
+
+#PipeRead "fvwm3-menu-desktop -e"
+
+#
+#################
+# window menu
+#################
+#
+
+DestroyMenu WindowMenu
+AddToMenu WindowMenu
++ " Window Options "				Title
++ "Move to Page ..." Popup MoveToPageMenu
++ "&Iconify"		Iconify On
++ "R&aise"		Raise
++ "&Lower"		Lower
++ "Stick"		Stick
++ "Move"		Move
++ "Shade"		WindowShade North
++ "Maximize &Vertical"	Maximize 0 100
++ "Maximize to &Full Screen"	Maximize ewmhiwa 100 100
++ "Maximize to &Working Area"	Maximize 100 100
++ "I&dentify"	Module FvwmIdent
++ ""					Nop
++ "Exit Window"		Delete
++ "Kill Window"			Destroy
+
+DestroyFunc ViewManPage
+AddToFunc   ViewManPage
++ I Exec exec $[infostore.terminal] -g 80x40 \
+  -name man -title "Manual Page - $0" -e man "$0"
+#
+# Move to page menu
+#
+AddToMenu MoveToPageMenu "Move to Page" Title
++ "Page 1" MoveToPage 0 0
++ "Page 2" MoveToPage 0 1
++ "Page 3" MoveToPage 0 2
++ "Page 4" MoveToPage 0 2
+
+#
+#  Toolchest settings
+#
+
+DestroyMenu "ToolDesktop"
+AddToMenu "ToolDesktop" 
++ "Applications" Title
++ "Applications" Popup Apps
++ "X Window Utils" Popup XUtils
++ "Connect to..." Popup "SSH"
++ "SKM Schedule" Popup "SKM"
++ ""            Nop
++ "Xterm"		Exec xterm -name Winterm -title XTerm
++ "Winterm"	Exec urxvtc -name Winterm -title Winterm -geometry 80x24 -e /usr/local/bin/ksh93
++ "Admin Terminal"	Exec urxvtc +ls -name Winterm -geometry 80x24 -title AdminTerm -bg black -fg grey -e su -
++ "Open WM Console" 	Module FvwmConsole
+
+DestroyMenu "Desktop"
+AddToMenu "Desktop"
++ "Desktop" Title
++ "Customize" 		Popup ToolCustomize
++ "Help" Popup ToolHelp
++ "" 			Nop
++ "Show Desktop" Function 4dwmShowDesktop
++ "Lock Desktop" 	Exec exec xlock -mode matrix
++ "" 			Nop
++ "Restart"   Restart fvwm3
++ "Log Out"      Quit 
+
+
+DestroyMenu "Pager"
+AddToMenu "Pager"
++ "Pager" Title
++ "Pager"			 Module FvwmPager
++ "Go To Page 1"		GoToPage 0 0
++ "Go To Page 2"		GoToPage 0 1
++ "Go To Page 3"		GoToPage 0 2
++ "Go To Page 4"		GoToPage 0 3
+
+
+DestroyMenu "ToolCustomize"
+AddToMenu "ToolCustomize" 
++ "Customize" Title
++ "Background Color" 	Popup ToolDesktopBg
++ "Monitor Management" Popup Monitor
++ "Audio Management" Popup Audio
++ "Configs" Popup Configs
+
+DestroyMenu Configs
+AddToMenu Configs
++ Configs Title
++ "Window Manager" Popup wm
++ "Edit XSession File" 	Exec  urxvtc +ls -fg grey -name Config -title "Xsession Config" -e nvim ~/.xsession
++ ""					Nop
++ "Edit XResources File" Exec  urxvtc +ls -fg grey -name Config -title "Xresources Config" -e nvim ~/.Xresources
++ "Apply XResources" 	Exec  xrdb -merge ~/.Xresources
+
+DestroyMenu wm
+AddToMenu wm
++ "Window Manager" Title
++ "Edit Config File" 	Exec  urxvtc +ls -fg grey -name Config -title "WM Config" -e nvim ~/.fvwm2rc
++ "Edit Menu File" 	    Exec  urxvtc +ls -fg grey -name Config -title "WM Menu Config" -e nvim ~/.fvwm/menu
++ "Edit Theme File" 	Exec  urxvtc +ls -fg grey -name Config -title "WM Theme Config" -e nvim ~/.fvwm/theme
+
+DestroyMenu Audio
+AddToMenu Audio
++ "Audio Management" Title
++ "Enable Audio Recording" Exec ~/bin/enable_audio_recording.sh
++ "Enable Video Recording" Exec ~/bin/enable_video_recording.sh
++ "Audio Volume" Exec 7avol -title "Audio Volume"
+
+
+DestroyMenu Monitor
+AddToMenu Monitor
++ "Monitor Management" Title
++ "Refresh Screen" Exec xrefresh
++ "Monitor Manager" Exec 7adisplay -name 7aDisplay -title "Monitor Manager"
++ "Day Screen" Exec ~/bin/screen_temperature.sh -d
++ "Night Screen" Exec ~/bin/screen_temperature.sh -n
+
+DestroyMenu "ToolDesktopBg"
+AddToMenu "ToolDesktopBg" 
++ "Background Color" Title
++ "Background Manager" Exec 7aroot -name 7aRoot -title "Bg Manager"
++ "Indy"	Exec  xsetroot -solid DodgerBlue3
++ "Crimson"	Exec  xsetroot -solid SkyBlue4
++ "O2"		Exec  xsetroot -solid SteelBlue4
++ "Indigo"	Exec  xsetroot -solid RoyalBlue4
++ "Octane"	Exec  xsetroot -solid DarkCyan
++ "Onyx"	Exec  xsetroot -solid DarkSlateBlue
++ "Black"	Exec  xsetroot -solid black
+
+DestroyMenu "ToolHelp"
+AddToMenu   "ToolHelp" "Help" Title
++ "Fvwm"                ViewManPage fvwm3
++ "Pager"               ViewManPage fvwm3-FvwmPager
++ "Buttons"             ViewManPage fvwm3-FvwmButtons
++ "WM Console"          ViewManPage fvwm3-FvwmConsole
++ "Commands"            ViewManPage fvwm3commands
++ "Menus"               ViewManPage fvwm3menus
++ "Styles"              ViewManPage fvwm3styles
++ "" Nop
++ "Xenodm"           ViewManPage xenodm
++ "" Nop
++ "fvwm-root"           ViewManPage fvwm3-root
++ "fvwm-menu-desktop"   ViewManPage fvwm3-menu-desktop
++ "fvwm-menu-directory" ViewManPage fvwm3-menu-directory
++ "fvwm-menu-headlines" ViewManPage fvwm3-menu-headlines
++ "fvwm-menu-xlock"     ViewManPage fvwm3-menu-xlock
++ "fvwm-config"         ViewManPage fvwm3-config
+
+DestroyMenu "SKM"
+AddToMenu "SKM" 
++ "SKM Schedule" Title
++ "Przymorze" Exec 7askm -title "SKM Schedule Przymorze" -stop "Gdańsk Przymorze - Uniwersytet"
++ "Gdańsk" Exec 7askm -title "SKM Schedule Gdańsk" -stop "Gdańsk Główny"
++ "Gdynia" Exec 7askm -title "SKM Schedule Gdynia" -stop "Gdynia Główna"
++ "Sopot" Exec 7askm -title "SKM Schedule Sopot" -stop "Sopot"
++ "Lesczynki" Exec 7askm -title "SKM Schedule Leszczynki" -stop "Gdynia Leszczynki"
+
+DestroyMenu "Graphics"
+AddToMenu "Graphics"
++ "Graphics" Title
++ "Gimp" Exec  gimp
++ "Bitmap editor" Exec  bitmap
++ "Color Picker" Exec 7apicker -name 7aPicker -title "Color Picker"
++ "Snapshot" Exec 7asnapshot -name 7aSnapshot -title "Snapshot"
++ "Xmag" Exec  xmag
++ "Film Scan" Exec 7ascan -name 7aScan -title "Film Scan"
++ "XSane" Exec xsane
+
+DestroyMenu "SSH"
+AddToMenu "SSH"
++ "Connect to..." Title
++ "Box One" Exec urxvtc -name ssh --title "Box One" -e ssh 192.168.0.1
++ "Box Two" Exec urxvtc -name ssh --title "Box Two" -e ssh 192.168.0.2
+
+DestroyMenu "TUI"
+AddToMenu "TUI"
++ "TUI" Title
++ "Claude Code" Exec urxvtc -e claude
++ "Top" Exec urxvtc -name 7aSensors -title Top -e top
++ "Develop Film" Exec urxvtc -name film -title "Develop Film" -e 7afilm-tui
++ "Organizer" Exec urxvtc -name Todo -title Organizer -e 7aorganizer-tui
++ "RSS Reader" Exec urxvtc -name 7aRss -title "RSS Reader" -e rss_reader
++ "Visidata" Exec urxvtc -name db -Title Visiodata -e visiodata
++ "YouTube" Exec urxvtc -name 7aYoutube -title "YouTube" -e pipe-viewer -4
++ "Terminal Colors" Exec urxvtc -hold -e ~/bin/terminal_colors.sh
++ "Lynx" Exec urxvtc -name lynx -title "Lynx" -e lynx
++ "Neofetch" Exec urxvtc -hold -e neofetch
++ "FTP" Exec urxvtc -name ssh -title FTP -e ftp
++ "Bc" Exec urxvtc -name calc -title Bc -e bc
+
+DestroyMenu "XUtils"
+AddToMenu "XUtils"
++ "X Window Utils" Title
++ "XKill"    Exec  xkill
++ "Font Selector"    Exec  xfontsel
++ "Calculator"    Exec  xcalc
++ "XEyes"    Exec  xeyes
++ "Editres"    Exec  editres
++ "Clipboard" Exec xclipboard
++ "X Graphics Demo" Exec xgc
++ "XLoad" Exec xload
++ "XLogo" Exec xlogo
+
+
+DestroyMenu "Apps"
+AddToMenu "Apps" 
++ "Applications" Title
++ "Graphics" Popup "Graphics"
++ "TUI" Popup "TUI"
++ "Wifi Manager" Exec 7awifi -title "Wifi Manager"
++ "Disk Manager"	Exec 7amount -title "DIsk Manager"
++ "App Catalog"	Exec  7acenter -title "App Catalog"
++ "Host checker" Exec 7aping -interval 60 -name ping -title "Host checker" 192.168.0.1 192.168.0.2 192.168.0.3
++ "Timer"	Exec 7atimer -name Timer -title Timer
++ "Clipboard" Exec 7aclip -name Clipboard -title Clipboard
++ "Groff Manager" Exec 7agroff -title "Groff Manager"
++ "Shopping List" Exec 7ashop -title "Shop List"
++ "Develop Film" Exec 7afilm -title "Develop Film"
++ "Weather Info"	Exec  7aweather -title "Gdańsk" Gdańsk
++ "Rss News"	Exec  7arss -title "Rss News"
++ "Projects"    Exec  7abubbles -title "Projects"
++ "YouTube Client"    Exec  7atube -title "YoutTube"
++ "Jumps"    Exec  7ajumps -name laucher -title "Shortcuts"
+

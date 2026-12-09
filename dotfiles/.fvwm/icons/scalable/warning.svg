@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="50pt" height="50pt" viewBox="0 0 100 100">
+  <title>Ostrzeżenie</title>
+  <g id="cien" transform="matrix(0.85 0 0 0.85 7.5 32.48)">
+    <path d="M1.50 56.98L58.24 27.82L98.50 48.51L41.76 77.67z" fill="#C0C0C0" fill-opacity="0.5"/>
+  </g>
+  <g id="podstawa" transform="matrix(0.85 0 0 0.85 7.5 32.48)">
+    <path d="M76.54 31.73C80.20 38.98,80.20 46.51,76.54 54.31L41.76 72.18L1.50 51.49L58.24 22.33z" fill="#ffffff" stroke="#ffffff" stroke-width="0.6" stroke-linejoin="round"/>
+    <path d="M76.54 54.31C84.77 49.62,94.84 39.20,93.01 36.62C93.01 37.32,84.77 35.51,76.54 31.73C80.20 38.98,80.20 46.51,76.54 54.31z" fill="#ffffff" stroke="#ffffff" stroke-width="0.6" stroke-linejoin="round"/>
+    <path d="M76.54 54.31L41.76 72.18L1.50 51.49L58.24 22.33L76.54 31.73" fill="none" stroke="#000000" stroke-width="1.1" stroke-linejoin="round"/>
+    <path d="M76.54 54.31C84.77 49.62,94.84 39.20,93.01 36.62C93.01 37.32,84.77 35.51,76.54 31.73" fill="none" stroke="#000000" stroke-width="1.1" stroke-linejoin="round"/>
+  </g>
+  <g id="ikona" transform="matrix(0.9 0 0 0.9 0.3 7.128)">
+    <g id="motyw">
+      <path d="M8.33 81.45L8.33 87.08L19.59 92.87L19.59 87.24z" fill="#a67c10" stroke="#000000" stroke-width="1.01" stroke-linejoin="round"/>
+      <path d="M40.99 4.97L8.33 81.45L19.59 87.24L52.25 10.76z" fill="#a67c10" stroke="#000000" stroke-width="1.01" stroke-linejoin="round"/>
+      <path d="M47.75 1.50L40.99 4.97L52.25 10.76L59.01 7.29z" fill="#fbe07a" stroke="#000000" stroke-width="1.01" stroke-linejoin="round"/>
+      <path d="M19.59 92.87L91.67 55.82L91.67 50.19L59.01 7.29L52.25 10.76L19.59 87.24z" fill="#f2c230" stroke="#000000" stroke-width="1.01" stroke-linejoin="round"/>
+      <path d="M50.00 29.94L61.26 24.15L59.01 51.21L52.25 54.68z" fill="#1d1538" stroke="#000000" stroke-width="1.01" stroke-linejoin="round"/>
+      <path d="M51.13 69.90L60.14 65.27L60.14 56.26L51.13 60.89z" fill="#1d1538" stroke="#000000" stroke-width="1.01" stroke-linejoin="round"/>
+    </g>
+  </g>
+</svg>

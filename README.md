@@ -178,3 +178,13 @@ Example setup with the IRIX-style scalable set:
 cp run.icons.sample ~/.7a/run.icons
 echo '7aRun.iconPath: ~/.fvwm/icons/scalable' | xrdb -merge
 ```
+
+## Example session (`dotfiles/`)
+
+`dotfiles/` holds a sample fvwm3 session built around the 7a apps:
+`.xsession`, `.fvwm2rc` with `.fvwm/theme` and `.fvwm/menu`,
+`.Xresources`, `.7a/center.conf` and the helper scripts from `bin/`.
+Copy what you need into `$HOME`; paths use `~/` and `$HOME`.
+
+The scalable icons in `.fvwm/icons/scalable` come from the Iris icon
+theme for GNOME (IRIX Indigo Magic style).

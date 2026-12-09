@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="50pt" height="50pt" viewBox="0 0 100 100">
+  <title>Plik makr groff mm</title>
+  <g id="cien">
+    <path d="M38.83 99.78L22.00 90.88L60.55 71.22L77.82 79.8z" fill="#C0C0C0" fill-opacity="0.5"/>
+  </g>
+  <g id="karta" fill="#FFFFFF" stroke="#000000" stroke-width="1">
+    <path d="M22.00 80.13L22.00 20.5L60.01 1.07L60.01 60.8z"/>
+    <path d="M30.69 84.47L30.69 25.17L68.70 5.41L68.70 65.03z"/>
+    <path d="M39.59 88.49L39.59 29.52L77.39 10.08L77.39 69.16z"/>
+  </g>
+  <g id="motyw" transform="translate(10 -13.45)">
+    <path d="M10.00 84.00L25.00 91.71L25.00 88.21L10.00 80.50z" fill="#86682c" stroke="#000" stroke-width="0.9" stroke-linejoin="round"/>
+    <path d="M10.00 80.50L72.00 48.63L87.00 56.34L25.00 88.21z" fill="#ead08a" stroke="#000" stroke-width="0.9" stroke-linejoin="round"/>
+    <path d="M25.00 91.71L87.00 59.84L87.00 56.34L25.00 88.21z" fill="#c9a24e" stroke="#000" stroke-width="0.9" stroke-linejoin="round"/>
+    <path d="M10.00 80.50L13.00 82.04L13.00 74.54L10.00 73.00z" fill="#86682c" stroke="#000" stroke-width="0.9" stroke-linejoin="round"/>
+    <path d="M10.00 73.00L72.00 41.13L75.00 42.67L13.00 74.54z" fill="#ead08a" stroke="#000" stroke-width="0.9" stroke-linejoin="round"/>
+    <path d="M13.00 82.04L75.00 50.17L75.00 42.67L13.00 74.54z" fill="#c9a24e" stroke="#000" stroke-width="0.9" stroke-linejoin="round"/>
+    <path d="M65.00 55.31L77.00 61.48L77.00 51.98L65.00 45.81z" fill="#86682c" stroke="#000" stroke-width="0.9" stroke-linejoin="round"/>
+    <path d="M65.00 45.81L70.00 43.24L82.00 49.41L77.00 51.98z" fill="#ead08a" stroke="#000" stroke-width="0.9" stroke-linejoin="round"/>
+    <path d="M77.00 61.48L82.00 58.91L82.00 49.41L77.00 51.98z" fill="#c9a24e" stroke="#000" stroke-width="0.9" stroke-linejoin="round"/>
+    <path d="M47.00 64.57L56.50 69.45L56.50 47.95L47.00 43.07z" fill="#7e8096" stroke="#000" stroke-width="0.9" stroke-linejoin="round"/>
+    <path d="M47.00 43.07L65.00 33.81L74.50 38.70L56.50 47.95z" fill="#e6e7ef" stroke="#000" stroke-width="0.9" stroke-linejoin="round"/>
+    <path d="M56.50 69.45L74.50 60.20L74.50 38.70L56.50 47.95z" fill="#c3c5d2" stroke="#000" stroke-width="0.9" stroke-linejoin="round"/>
+    <path d="M58.20 52.28L60.89 50.89L60.89 52.39L62.23 50.20L64.03 49.28L65.37 50.34L66.72 47.90L69.41 46.51L71.20 47.59L71.20 58.09L68.29 59.59L68.29 51.09L67.61 50.44L66.94 50.78L66.16 52.19L66.16 60.69L63.24 62.18L63.24 53.68L62.57 53.03L61.90 53.37L61.11 54.78L61.11 63.28L58.20 64.78z" fill="#231a45" stroke="#000" stroke-width="0.5" stroke-linejoin="round"/>
+    <path d="M59.10 51.11L61.79 49.73L61.79 51.23L63.13 49.04L64.93 48.12L66.27 49.18L67.62 46.73L70.31 45.35L72.10 46.43L72.10 56.93L69.19 58.43L69.19 49.93L68.51 49.27L67.84 49.62L67.06 51.02L67.06 59.52L64.14 61.02L64.14 52.52L63.47 51.87L62.80 52.21L62.01 53.61L62.01 62.11L59.10 63.61z" fill="#6a50b8" stroke="#000" stroke-width="0.7" stroke-linejoin="round"/>
+    <path d="M29.00 73.82L38.50 78.70L38.50 57.20L29.00 52.32z" fill="#7e8096" stroke="#000" stroke-width="0.9" stroke-linejoin="round"/>
+    <path d="M29.00 52.32L47.00 43.07L56.50 47.95L38.50 57.20z" fill="#e6e7ef" stroke="#000" stroke-width="0.9" stroke-linejoin="round"/>
+    <path d="M38.50 78.70L56.50 69.45L56.50 47.95L38.50 57.20z" fill="#c3c5d2" stroke="#000" stroke-width="0.9" stroke-linejoin="round"/>
+    <path d="M40.20 61.53L42.89 60.14L42.89 61.64L44.23 59.45L46.03 58.53L47.37 59.59L48.72 57.15L51.41 55.77L53.20 56.85L53.20 67.35L50.29 68.84L50.29 60.34L49.61 59.69L48.94 60.03L48.16 61.44L48.16 69.94L45.24 71.44L45.24 62.94L44.57 62.28L43.90 62.63L43.11 64.03L43.11 72.53L40.20 74.03z" fill="#231a45" stroke="#000" stroke-width="0.5" stroke-linejoin="round"/>
+    <path d="M41.10 60.36L43.79 58.98L43.79 60.48L45.13 58.29L46.93 57.37L48.27 58.43L49.62 55.99L52.31 54.60L54.10 55.68L54.10 66.18L51.19 67.68L51.19 59.18L50.51 58.53L49.84 58.87L49.06 60.27L49.06 68.77L46.14 70.27L46.14 61.77L45.47 61.12L44.80 61.46L44.01 62.87L44.01 71.37L41.10 72.86z" fill="#6a50b8" stroke="#000" stroke-width="0.7" stroke-linejoin="round"/>
+    <path d="M19.00 78.96L28.50 83.84L28.50 62.34L19.00 57.46z" fill="#7e8096" stroke="#000" stroke-width="0.9" stroke-linejoin="round"/>
+    <path d="M19.00 57.46L29.00 52.32L38.50 57.20L28.50 62.34z" fill="#e6e7ef" stroke="#000" stroke-width="0.9" stroke-linejoin="round"/>
+    <path d="M28.50 83.84L38.50 78.70L38.50 57.20L28.50 62.34z" fill="#c3c5d2" stroke="#000" stroke-width="0.9" stroke-linejoin="round"/>
+    <path d="M30.60 74.66L34.90 72.45L34.90 76.75L30.60 78.96z" fill="#231a45" stroke="#000" stroke-width="0.5" stroke-linejoin="round"/>
+    <path d="M31.50 73.50L35.80 71.29L35.80 75.59L31.50 77.80z" fill="#6a50b8" stroke="#000" stroke-width="0.7" stroke-linejoin="round"/>
+    <path d="M13.00 82.04L25.00 88.21L25.00 78.71L13.00 72.54z" fill="#86682c" stroke="#000" stroke-width="0.9" stroke-linejoin="round"/>
+    <path d="M13.00 72.54L17.00 70.49L29.00 76.65L25.00 78.71z" fill="#ead08a" stroke="#000" stroke-width="0.9" stroke-linejoin="round"/>
+    <path d="M25.00 88.21L29.00 86.15L29.00 76.65L25.00 78.71z" fill="#c9a24e" stroke="#000" stroke-width="0.9" stroke-linejoin="round"/>
+  </g>
+</svg>

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="50pt" height="50pt" viewBox="0 0 100 100">
+  <title>Plik</title>
+  <g id="cien">
+    <path d="M22.01 90.18L63.39 68.91L78.00 76.43L36.62 97.70z" fill="#C0C0C0" fill-opacity="0.5"/>
+  </g>
+  <g id="motyw">
+    <path d="M29.32 87.81L70.70 66.54L70.70 1.54L29.32 22.81z" fill="#ffffff" stroke="#000000" stroke-width="1.1" stroke-linejoin="round"/>
+  </g>
+</svg>

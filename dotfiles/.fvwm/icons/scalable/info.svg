@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="50pt" height="50pt" viewBox="0 0 100 100">
+  <title>Informacja</title>
+  <g id="cien" transform="matrix(0.85 0 0 0.85 7.5 32.48)">
+    <path d="M1.50 56.98L58.24 27.82L98.50 48.51L41.76 77.67z" fill="#C0C0C0" fill-opacity="0.5"/>
+  </g>
+  <g id="podstawa" transform="matrix(0.85 0 0 0.85 7.5 32.48)">
+    <path d="M76.54 31.73C80.20 38.98,80.20 46.51,76.54 54.31L41.76 72.18L1.50 51.49L58.24 22.33z" fill="#ffffff" stroke="#ffffff" stroke-width="0.6" stroke-linejoin="round"/>
+    <path d="M76.54 54.31C84.77 49.62,94.84 39.20,93.01 36.62C93.01 37.32,84.77 35.51,76.54 31.73C80.20 38.98,80.20 46.51,76.54 54.31z" fill="#ffffff" stroke="#ffffff" stroke-width="0.6" stroke-linejoin="round"/>
+    <path d="M76.54 54.31L41.76 72.18L1.50 51.49L58.24 22.33L76.54 31.73" fill="none" stroke="#000000" stroke-width="1.1" stroke-linejoin="round"/>
+    <path d="M76.54 54.31C84.77 49.62,94.84 39.20,93.01 36.62C93.01 37.32,84.77 35.51,76.54 31.73" fill="none" stroke="#000000" stroke-width="1.1" stroke-linejoin="round"/>
+  </g>
+  <g id="ikona" transform="matrix(0.9 0 0 0.9 0.3 3.753)">
+    <g id="motyw">
+      <path d="M15.62 34.97L15.62 80.09L26.37 85.61L26.37 40.49z" fill="#2c4478" stroke="#000000" stroke-width="0.97" stroke-linejoin="round"/>
+      <path d="M66.11 1.50L23.14 23.59L33.89 29.11L76.86 7.02z" fill="#9fc4ee" stroke="#000000" stroke-width="0.97" stroke-linejoin="round"/>
+      <path d="M23.14 23.59L15.62 34.97L26.37 40.49L33.89 29.11z" fill="#2c4478" stroke="#000000" stroke-width="0.97" stroke-linejoin="round"/>
+      <path d="M26.37 85.61L33.89 89.26L76.86 67.18L84.38 55.79L84.38 10.68L76.86 7.02L33.89 29.11L26.37 40.49z" fill="#4a6fc4" stroke="#000000" stroke-width="0.97" stroke-linejoin="round"/>
+      <path d="M51.07 39.61L59.67 35.19L59.67 24.45L51.07 28.87z" fill="#ffffff" stroke="#000000" stroke-width="0.97" stroke-linejoin="round"/>
+      <path d="M45.70 47.74L59.67 40.56L59.67 59.90L66.11 56.59L66.11 65.18L44.63 76.22L44.63 67.63L51.07 64.32L51.07 52.50L45.70 55.26z" fill="#ffffff" stroke="#000000" stroke-width="0.97" stroke-linejoin="round"/>
+    </g>
+  </g>
+</svg>

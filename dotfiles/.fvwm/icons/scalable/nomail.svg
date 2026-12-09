@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="50pt" height="50pt" viewBox="0 0 100 100">
+  <title>Brak nowej poczty</title>
+  <g id="cien" transform="matrix(0.85 0 0 0.85 7.5 32.48)">
+    <path d="M1.50 56.98L58.24 27.82L98.50 48.51L41.76 77.67z" fill="#C0C0C0" fill-opacity="0.5"/>
+  </g>
+  <g id="podstawa" transform="matrix(0.85 0 0 0.85 7.5 32.48)">
+    <path d="M76.54 31.73C80.20 38.98,80.20 46.51,76.54 54.31L41.76 72.18L1.50 51.49L58.24 22.33z" fill="#ffffff" stroke="#ffffff" stroke-width="0.6" stroke-linejoin="round"/>
+    <path d="M76.54 54.31C84.77 49.62,94.84 39.20,93.01 36.62C93.01 37.32,84.77 35.51,76.54 31.73C80.20 38.98,80.20 46.51,76.54 54.31z" fill="#ffffff" stroke="#ffffff" stroke-width="0.6" stroke-linejoin="round"/>
+    <path d="M76.54 54.31L41.76 72.18L1.50 51.49L58.24 22.33L76.54 31.73" fill="none" stroke="#000000" stroke-width="1.1" stroke-linejoin="round"/>
+    <path d="M76.54 54.31C84.77 49.62,94.84 39.20,93.01 36.62C93.01 37.32,84.77 35.51,76.54 31.73" fill="none" stroke="#000000" stroke-width="1.1" stroke-linejoin="round"/>
+  </g>
+  <g id="ikona" transform="matrix(0.9 0 0 0.9 4.044 4.689)">
+    <g id="motyw">
+      <path d="M36.48 80.33L44.80 84.60L44.80 61.72L36.48 57.45z" fill="#7e8096" stroke="#000000" stroke-width="0.94" stroke-linejoin="round"/>
+      <path d="M36.48 57.45L45.84 52.63L54.16 56.91L44.80 61.72z" fill="#e6e7ef" stroke="#000000" stroke-width="0.94" stroke-linejoin="round"/>
+      <path d="M44.80 84.60L54.16 79.79L54.16 56.91L44.80 61.72z" fill="#c3c5d2" stroke="#000000" stroke-width="0.94" stroke-linejoin="round"/>
+      <path d="M30.24 75.62L82.24 48.89L82.24 31.21L30.24 57.94z" fill="#c8453f" stroke="#000000" stroke-width="0.94" stroke-linejoin="round"/>
+      <path d="M30.24 57.94L82.24 31.21L76.00 18.65L24.00 45.37z" fill="#d85a53" stroke="#000000" stroke-width="0.94" stroke-linejoin="round"/>
+      <path d="M15.68 41.10L67.68 14.37L76.00 18.65L24.00 45.37z" fill="#e8807a" stroke="#000000" stroke-width="0.94" stroke-linejoin="round"/>
+      <path d="M9.44 64.93L30.24 75.62L30.24 57.94L24.00 45.37L15.68 41.10L9.44 47.25z" fill="#7d2825" stroke="#000000" stroke-width="0.94" stroke-linejoin="round"/>
+      <path d="M12.56 63.41L27.12 70.90L27.12 57.90L22.44 48.21L17.24 45.54L12.56 50.41z" fill="#9c3430" stroke="#000000" stroke-width="0.83" stroke-linejoin="round"/>
+      <path d="M14.64 55.18L20.88 58.39L20.88 54.23L14.64 51.02z" fill="#7e8096" stroke="#000000" stroke-width="0.94" stroke-linejoin="round"/>
+      <path d="M14.64 51.02L16.72 49.95L22.96 53.16L20.88 54.23z" fill="#e6e7ef" stroke="#000000" stroke-width="0.94" stroke-linejoin="round"/>
+      <path d="M20.88 58.39L22.96 57.32L22.96 53.16L20.88 54.23z" fill="#c3c5d2" stroke="#000000" stroke-width="0.94" stroke-linejoin="round"/>
+      <path d="M73.92 43.81L47.92 57.17L51.04 58.78L77.04 45.41z" fill="#fbe07a" stroke="#000000" stroke-width="0.94" stroke-linejoin="round"/>
+      <path d="M34.40 50.60L34.40 68.28L37.52 69.89L37.52 52.21z" fill="#a67c10" stroke="#000000" stroke-width="0.94" stroke-linejoin="round"/>
+      <path d="M47.92 43.65L34.40 50.60L37.52 52.21L51.04 45.26z" fill="#fbe07a" stroke="#000000" stroke-width="0.94" stroke-linejoin="round"/>
+      <path d="M77.04 49.57L77.04 45.41L51.04 58.78L51.04 45.26L37.52 52.21L37.52 69.89z" fill="#ffff00" stroke="#000000" stroke-width="0.94" stroke-linejoin="round"/>
+      <path d="M73.40 50.92L74.96 51.73L74.96 48.61L73.40 47.80z" fill="#7e8096" stroke="#000000" stroke-width="0.94" stroke-linejoin="round"/>
+      <path d="M73.40 47.80L76.52 46.20L78.08 47.00L74.96 48.61z" fill="#e6e7ef" stroke="#000000" stroke-width="0.94" stroke-linejoin="round"/>
+      <path d="M74.96 51.73L78.08 50.12L78.08 47.00L74.96 48.61z" fill="#c3c5d2" stroke="#000000" stroke-width="0.94" stroke-linejoin="round"/>
+    </g>
+  </g>
+</svg>

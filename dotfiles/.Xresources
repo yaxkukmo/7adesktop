@@ -1,0 +1,172 @@
+*font: -*-terminus-medium-r-*-*-16-*-*-*-*-*-iso10646-1
+*uiFont: -sgi-screen-medium-*-*-*-15-*-*-*-*-*-*-1 
+*uiBoldFont: -sgi-screen-medium-*-*-*-15-*-*-*-*-*-*-1
+
+Xcursor.theme: 7a
+Xcursor.size: 35
+
+*background: #b1b1b1
+*foreground: #373737
+
+XTerm*loginShell:true
+*visualBell: True
+
+URxvt.font: -*-terminus-medium-r-*-*-17-*-*-*-*-*-iso10646-1
+URxvt.perl-ext-common: default,tabbedex,clipboard-osc
+URxvt*foreground: #a59f80
+URxvt.title: Winterm
+URxvt.name: Winterm
+URxvt.tabbedex.title-bg: 0
+URxvt.tabbedex.tabbar-timeouts: 0
+URxvt.tabbedex.title-fg: -2
+URxvt.tabbedex.tabbar-bg: -1
+URxvt.tabbedex.tabbar-fg: -2
+URxvt.tabbedex.tab-fg: 0
+URxvt.tabbedex.tab-bg: -2
+URxvt.background: #000435
+URxvt.foreground: grey
+URxvt.keysym.Control-Insert: eval: selection
+URxvt.keysym.Shift-Insert: eval: paste_clipboard
+URxvt.keysym.Mod4-Mod1-h: perl:tabbedex:prev_tab
+URxvt.keysym.Mod4-Mod1-l: perl:tabbedex:next_tab
+URxvt.keysym.Mod4-Mod1-j: perl:tabbedex:new_tab
+URxvt.scrollBar: false
+URxvt.url-launcher:   /usr/bin/firefox
+URxvt.underlineURLs:  True
+URxvt.loginShell:  True
+URxvt.keysym.Mod4-Mod1-c: perl:clipboard-osc:copy
+URxvt.keysym.Mod4-Mod1-v: perl:clipboard-osc:paste
+
+Xft.autohint:      false
+Xft.antialias:     true
+Xft.rgba:          none
+Xft.hinting:       true
+Xft.hintstyle:     hintslight,
+Xft.lcdfilter:     lcddefault
+Xft.dpi:           120
+
+URxvt*utf8: always
+URxvt*scrollTtyOutput: false
+URxvt*scrollWithBuffer: true
+URxvt*scrollTtyKeypress: true
+URxvt*jumpScroll: true
+URxvt*skipScroll: true
+
+XDvi*vport*draving*background: white
+XDvi*panel.background: #a6a6a6
+XDvi*button.background: #a59f80
+7aCenter.iconSize:  32
+
+7aGroff.boxIcon:   ~/.fvwm/icons/scalable/groff_manager.svg
+7aBubbles.boxIcon: ~/.fvwm/icons/scalable/projects.svg
+7aTube.boxIcon:    ~/.fvwm/icons/scalable/youtube.svg                             
+7aDisplay.boxIcon:          ~/.fvwm/icons/scalable/display.svg
+7aMount.boxIcon:  ~/.fvwm/icons/scalable/disc_manager.svg 
+7aBiff.emptyPixmap: ~/.fvwm/icons/scalable/nomail.svg 
+7aBiff.fullPixmap:  ~/.fvwm/icons/scalable/newmail.svg
+7aExit.rebootIcon: ~/.fvwm/icons/scalable/restart.svg
+7aExit.haltIcon:   ~/.fvwm/icons/scalable/halt.svg
+7aExit.quitIcon:   ~/.fvwm/icons/scalable/exit.svg
+7aSnapshot.boxIcon: ~/.fvwm/icons/scalable/screenshot.svg
+7aMessage.infoIcon:     ~/.fvwm/icons/scalable/info.svg                   
+7aMessage.warningIcon:  ~/.fvwm/icons/scalable/warning.svg                
+7aNotify.infoIcon:      ~/.fvwm/icons/scalable/info.svg                   
+7aNotify.warningIcon:   ~/.fvwm/icons/scalable/warning.svg
+7aWifi.boxIcon: ~/.fvwm/icons/scalable/wifi.svg
+7aPicker.boxIcon: ~/.fvwm/icons/scalable/picker.svg
+7aRun.boxIcon: ~/.fvwm/icons/scalable/launcher.svg
+7aRun.iconPath: ~/.fvwm/icons/scalable
+7aCal.editor:    nvim
+7aCal.terminal:  urxvt
+7aCal*calendar.firstDayOfWeek:      1
+7aCal.dayBackground: SteelBlue1
+7aCal.weekendBackground: #f1f1f1
+7aCal.todayBackground: green
+7aCal.entryBackground: yellow
+
+7aTodo*selectBackground:  grey80
+7aTodo*terminal:
+7aTodo*viewer: 7amessage -f
+7aTodo*editor: urxvt -e nvim
+7aTodo*priorityHighBackground: turquoise4
+7aTodoInternal*terminal:
+7aTodoInternal*viewer: 7amessage -f
+7aTodoInternal*editor: urxvt -e nvim
+7aTodoInternal*priorityHighBackground: turquoise4
+
+7aSensors.refreshInterval: 125000
+7aSensors.smtOnCommand:          urxvt -e doas sysctl hw.blockcpu=
+7aSensors.smtOffCommand:         urxvt -e doas sysctl hw.blockcpu=SL
+7aSensors.batteryOnColor: green
+
+!*borderStyle: 3d
+*lineHighlight: #cfcfcf
+*lineForeground: #303030
+*activeBackground: #b0b0b0
+*rowBackground:     #5680ab
+*buttonBackground: #a1a1a1
+*boxBackground: #5680ab
+*boxPadding: 3
+*iconForeground: yellow
+*windowMargin: 8
+*activeBarBg: steelBlue3
+*inactiveBarBg: turquoise3
+*inputBg: #b98e8c
+*boxInfoBackground: #6ca3a9
+*cornerRadius: 2
+*headerBackground: #a1a1a1
+
+7aclock*hands: yellow
+!7aclock*ring: #134545
+7aclock*ring: white
+7aclock*hourTick: green
+7aclock*minuteTick: turquoise
+7aclock*background: #46709b
+
+gv*international: false
+gv*SimpleMenu*international: false
+gv*background: #c1c1c1
+gv*borderWidth: 0
+gv*borderColor: #c1c1c1
+gv*foreground: #373737
+
+gv*font: -*-lucidatypewriter-medium-r-normal-*-12-*-*-*-*-*-iso10646-1
+gv*SimpleMenu*font: -*-lucidatypewriter-medium-r-normal-*-12-*-*-*-*-*-iso10646-1
+gv*Label*font: -*-lucidatypewriter-medium-r-normal-*-12-*-*-*-*-*-iso10646-1
+gv*Text*font: -*-lucidatypewriter-medium-r-normal-*-12-*-*-*-*-*-iso10646-1
+gv.shadowWidth: 0
+gv.topShadowWidth: 0
+gv.bottomShadowWidth: 0
+gv*SmeBSB*shadowWidth: 0
+gv*SmeBSB*topShadowWidth: 0
+gv*SmeBSB*bottomShadowWidth: 0
+gv*SmeBSB*background: #c1c1c1
+gv*SmeBSB*foreground: #373737
+gv*SimpleMenu.borderWidth: 0
+gv*SimpleMenu.borderColor: #c1c1c1
+gv*SimpleMenu.background: #c1c1c1
+gv*SimpleMenu.foreground: #c1c1c1
+gv*Command*background: #c1c1c1
+gv*Command*foreground: #373737
+gv.topShadowPixel: #c1c1c1
+gv.bottomShadowPixel: #c1c1c1
+gv.backgroundPixel: #c1c1c1
+gv*viewFrame*background: white
+gv*viewFrame*foreground: #373737
+
+*editresBlock: setValues
+
+7aBiff.newMailCommand: ~/bin/new_mail.sh
+7aBiff.clickCommand: urxvtc -title Mail -name Mail -e mutt
+7aBiff*fillColor: white
+7aBiff*iconForeground: black
+
+7aScan.scanCommand:              ~/bin/scan.sh
+7aScan.negativeCommand:          ~/bin/negative.sh
+7aScan.usbBus:                   /dev/usb0                             
+7aScan.vidpid:                   07b3:130c                          
+7aScan.terminal:                 xterm                                   
+7aScan.directory:                ~/scans
+7aScan.prefix:                   klatka                                
+7aScan.resolution:               3600                                 
+7aScan.viewer:                   feh

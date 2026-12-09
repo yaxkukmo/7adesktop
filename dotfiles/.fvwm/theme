@@ -1,0 +1,64 @@
+DefaultFont Font "xft:Helvetica-8:itelic:antialias=true"
+*Toolchest: Font "xft:Helvetica-8:italic:antialias=true"
+Style * Font "xft:Helvetica-8:italic:antialias=true"
+Style * IconFont -*-lucidatypewriter-medium-r-normal-*-12-*-*-*-*-*-iso8859-1
+MenuStyle * Font -*-lucidatypewriter-medium-r-normal-*-12-*-*-*-*-*-iso8859-1
+
+# toolechast active 
+Colorset 8 fg #303030, bg #a1a1a1, sh #101010, hi #c7c7c7
+#title active 
+Colorset 14 fg #a59f80, bg #c5c1aa, sh #171717, hi #ffffff
+# toolchest inactive 
+Colorset 11 fg #303030, bg #b1b1b1, sh #b1b1b1, hi #919191
+#inactive window buttons 
+Colorset 15 fg #393939, bg  #9a9a9a, sh #696969
+#inactive Title
+Colorset 4 fg #393939, bg  #909090, sh #696969
+#active title
+Colorset 6 fg #393939, bg  #c5c1aa, sh #696969
+#title and border inactive window 
+Colorset 13 fg #a59f80, bg #909090, sh #171717, hi #575757
+# active window buttons
+Colorset 16 fg #303030, bg  #d5d1ba, sh #595959
+# icon colorset 
+Colorset 3 fg #a59f80, bg #405050, pixmap flat_blue_default.xpm, sh #171717, hi #676767
+Colorset 5 pixmap blue_default.xpm
+# borders for buttons 
+Colorset 1 fg #101010,  #c5c1aa, sh #101010, hi #c7c7c7
+
+Style Winterm Icon scalable/terminal.svg
+Style Config Icon scalable/config.svg
+Style Firefox Icon scalable/firefox.svg
+Style 7aBubbles Icon scalable/projects.svg
+Style 7aRoot Icon scalable/bg_manager.svg
+Style *alc Icon scalable/calculator.svg
+Style Calendar Icon scalable/calendar.svg
+Style 7amount Icon scalable/disc_manager.svg
+Style Mail Icon scalable/email.svg
+Style Gimp Icon scalable/gimp.svg
+Style 7aGroff Icon scalable/groff_manager.svg
+Style 7aVol Icon scalable/mixer.svg
+Style 7aSensors Icon scalable/monitoring.svg
+Style 7aScan Icon scalable/scanner.svg
+Style 7aTube Icon scalable/youtube.svg
+Style 7asnapshot Icon scalable/screenshot.svg
+Style 7aCenter Icon scalable/center.svg
+Style 7aWeather* Icon scalable/weather.svg
+Style 7aRSS Icon scalable/rss.svg
+Style xmag Icon scalable/xmag.svg
+Style 7aTimer Icon scalable/stopwatch.svg
+Style 7awifi Icon scalable/wifi.svg
+Style 7apicker Icon scalable/picker.svg
+Style ssh Icon scalable/ssh.svg
+Style Todo Icon scalable/todo.svg
+Style 7aDisplay Icon scalable/display.svg
+Style db Icon scalable/db.svg
+Style 7aRun Icon scalable/launcher.svg
+Style ping Icon scalable/ping.svg
+Style lynx Icon scalable/lynx.svg
+Style man Icon scalable/man.svg
+Style film Icon scalable/film.svg
+Style 7aClip Icon scalable/clipboard.svg
+
+DefaultIcon x11_48.png
+
