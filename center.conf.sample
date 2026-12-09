@@ -36,7 +36,7 @@
 # szuka "xterm.svg", "xterm.xpm") w typowych katalogach ikon (/usr/share/pixmaps,
 # /usr/local/share/pixmaps, /usr/X11R6/include/X11/pixmaps - OpenBSD,
 # /usr/share/icons/hicolor/{32x32,48x48}/apps + wlasne katalogi z zasobu
-# X "7aCenter.iconPath", patrz Xresources.sample_en). To CZESTO nie
+# X "7aCenter.iconPath", patrz Xresources.sample). To CZESTO nie
 # wystarcza - wspolczesne apki GTK/Qt czesto NIE instaluja juz .xpm
 # (tylko PNG/SVG w motywie), a apki z TEGO projektu w ogole nie maja
 # zadnej ikony na dysku - stad trzecie pole pozwala nadpisac automatyczne

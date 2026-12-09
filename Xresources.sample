@@ -498,7 +498,7 @@
 ! property of the root window), NOT from this file directly - it has to
 ! be loaded into the server first:
 !
-!   xrdb -merge ~/.Xresources.sample_en
+!   xrdb -merge ~/.Xresources.sample
 !
 ! (or append the lines above to your own ~/.Xresources and run
 ! xrdb -merge ~/.Xresources). If the database is empty (xrdb was never

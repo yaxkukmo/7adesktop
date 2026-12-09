@@ -173,7 +173,7 @@ static int    g_batt_on_battery = 0;
 /* SMT (Simultaneous Multi-Threading) - stan czytany z sysctl hw.smt (patrz
  * UpdateCPU) i dwie komendy do jego przelaczania, konfigurowalne przez
  * zasoby X (7aSensors.smtOnCommand/smtOffCommand - patrz ui_resource_string
- * w main i Xresources.sample_en), bo wlaczanie/wylaczanie SMT zwykle wymaga
+ * w main i Xresources.sample), bo wlaczanie/wylaczanie SMT zwykle wymaga
  * podniesienia uprawnien (doas/sudo), specyficznego dla maszyny usera. */
 static int  g_smt_state = -1; /* -1 = nieznany (np. brak hw.smt na Linuksie), 0 = off, 1 = on */
 static char g_smt_on_cmd[128];

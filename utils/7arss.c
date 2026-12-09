@@ -13,7 +13,7 @@
  *  - utils/7afilm.c/7acenter.c: zakladki ui_tabs na gornej krawedzi boxa.
  *
  * Zrodla = zakladki: Wykop, Hejto, Mastodon, Google (News). Kazde ma wlasna
- * liste feedow z zasobow X (ParseSources, patrz Xresources.sample_en):
+ * liste feedow z zasobow X (ParseSources, patrz Xresources.sample):
  *  - 7aRSS.wykop:  URL-e feedow rozdzielone spacjami (domyslnie
  *                  https://wykop.pl/rss - glowna; jest tez .../rss/upcoming).
  *  - 7aRSS.hejto:  jak wykop (domyslnie https://hejto.pl/rss.xml - gorace,
@@ -642,7 +642,7 @@ UpdateSource(Source *s)
     s->desc_scroll = 0;
     s->selected = -1;
     if (s->feed_count == 0) {
-        snprintf(s->status, sizeof(s->status), "No feeds configured (see Xresources.sample_en)");
+        snprintf(s->status, sizeof(s->status), "No feeds configured (see Xresources.sample)");
         return;
     }
     /* kazdy feed dostaje rowna czesc tego, co ZOSTALO do MAX_ITEMS

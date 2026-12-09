@@ -584,7 +584,7 @@ draw(UiCtx *ctx, int win_w, int win_h)
      * zasobow X (boxBackground/lineForeground/iconForeground), kazdy z
      * wlasnym fallbackiem na background/foreground, jesli nie ustawiony -
      * patrz ui_theme_box_bg/ui_theme_line_fg/ui_theme_icon_fg w ui.h i
-     * Xresources.sample_en w katalogu glownym. */
+     * Xresources.sample w katalogu glownym. */
     const XColor *icon_fg = ui_theme_icon_fg(ctx);
     int y = 0;
     int i;

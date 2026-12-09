@@ -77,7 +77,7 @@
  *            otwartym do Enter zawsze (nie tylko przy bledzie, jak w
  *            7agroff.c) - zeby bylo widac, czy pobieranie sie skonczylo.
  *
- * Zasoby X (patrz Xresources.sample_en): 7aTube.player (domyslnie "mpv"),
+ * Zasoby X (patrz Xresources.sample): 7aTube.player (domyslnie "mpv"),
  * 7aTube.ytdlp ("yt-dlp" - wieloslowne, np. z --cookies-from-browser),
  * 7aTube.terminal ("urxvt"), 7aTube.downloadDir ("~/Videos").
  *
